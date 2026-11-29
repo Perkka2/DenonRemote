@@ -1,0 +1,158 @@
+@* The way into a receiver's setup screens, shared by both generations' browsers.
+
+   A search box, then the receiver's own menu tree beside the screen that is open.
+   On a phone the two take turns: the menu, then the screen with a way back.
+   The sections start closed - there are up to ninety screens in eight of them, and
+   a closed list is one you can take in. *@
+@implements IDisposable
+
+<section class="panel tight setup-find">
+    <input class="text" type="search" placeholder="Find a setting — crossover, HDMI, eco…"
+           @bind="query" @bind:event="oninput" />
+    <div class="setup-find-foot">
+        <label class="setup-check">
+            <input type="checkbox" @bind="showUnavailable" />
+            Show screens this receiver doesn't have
+        </label>
+        @if (Listing)
+        {
+            <span class="hint">Reading the receiver's menus…</span>
+        }
+        else if (Index.Filling)
+        {
+            <span class="hint">Reading settings for search: @Index.Known of @Items.Count</span>
+        }
+    </div>
+</section>
+
+<div class="setup-split @(atScreen && Selected is not null ? "at-screen" : "at-menu")">
+    <nav class="panel tight setup-menu">
+        @if (Searching)
+        {
+            var matches = Index.Search(Items, query, showUnavailable);
+            @if (matches.Count == 0)
+            {
+                <p class="muted-text">
+                    Nothing called that@(Index.Known < Items.Count ? " in what has been read so far" : "").
+                </p>
+            }
+            @foreach (var match in matches)
+            {
+                var current = match;
+                <button class="setup-item result @(Selected == current.Item ? "active" : "")" @onclick="() => OpenAsync(current.Item)">
+                    <span class="setup-result-screen">@current.Item.Section › @current.Item.Label</span>
+                    @foreach (var fact in current.Facts.Take(MaxFacts))
+                    {
+                        <span class="setup-result-fact"><span>@fact.Label</span><span>@fact.Value</span></span>
+                    }
+                    @if (current.Facts.Count > MaxFacts)
+                    {
+                        <span class="setup-result-fact"><span>and @(current.Facts.Count - MaxFacts) more</span></span>
+                    }
+                </button>
+            }
+        }
+        else
+        {
+            @if (!Listing && Items.Count == 0)
+            {
+                <p class="muted-text">This receiver didn't list any settings.</p>
+            }
+            @foreach (var section in Items.Select(i => i.Section).Distinct())
+            {
+                var name = section;
+                var shown = Items.Where(i => i.Section == name && (showUnavailable || !Index.IsAbsent(i.Key))).ToList();
+                if (shown.Count == 0) continue;
+                var isOpen = expanded.Contains(name);
+
+                <button class="setup-section @(isOpen ? "open" : "")" @onclick="() => Toggle(name)">
+                    <span class="setup-chevron">@(isOpen ? "▾" : "▸")</span>
+                    <span class="setup-section-name">@name</span>
+                    <span class="setup-count">@shown.Count</span>
+                </button>
+                @if (isOpen)
+                {
+                    @foreach (var item in shown)
+                    {
+                        var current = item;
+                        <button class="setup-item @(Selected == current ? "active" : "") @(Index.IsAbsent(current.Key) ? "absent" : "")"
+                                @onclick="() => OpenAsync(current)">
+                            @current.Label
+                        </button>
+                    }
+                }
+            }
+        }
+    </nav>
+
+    <div class="setup-screen">
+        @if (Selected is null)
+        {
+            <section class="panel tight setup-empty">
+                <p class="muted-text">
+                    Open a section and pick a screen, or search for a setting by name.
+                    Everything is read straight from the receiver, in its own words.
+                </p>
+            </section>
+        }
+        else
+        {
+            <button class="ghost setup-back" @onclick="() => atScreen = false">&larr; @(Searching ? "Results" : "Menu")</button>
+            @ChildContent
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SetupItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public SetupIndex Index { get; set; } = default!;
+    [Parameter] public SetupItem? Selected { get; set; }
+    [Parameter] public EventCallback<SetupItem> OnSelect { get; set; }
+
+    /// <summary>True while the list of screens itself is still being read.</summary>
+    [Parameter] public bool Listing { get; set; }
+
+    /// <summary>The open screen.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private const int MaxFacts = 4;
+
+    private readonly HashSet<string> expanded = new(StringComparer.OrdinalIgnoreCase);
+    private string query = "";
+    private bool showUnavailable;
+
+    /// <summary>On a phone: whether the screen, rather than the menu, has the page.</summary>
+    private bool atScreen;
+
+    private SetupIndex? watched;
+
+    private bool Searching => !string.IsNullOrWhiteSpace(query);
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(watched, Index)) return;
+        if (watched is not null) watched.Changed -= Refresh;
+        watched = Index;
+        watched.Changed += Refresh;
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    private void Toggle(string section)
+    {
+        if (!expanded.Remove(section)) expanded.Add(section);
+    }
+
+    private async Task OpenAsync(SetupItem item)
+    {
+        atScreen = true;
+        // So the menu shows where you are once the search is cleared.
+        expanded.Add(item.Section);
+        await OnSelect.InvokeAsync(item);
+    }
+
+    public void Dispose()
+    {
+        if (watched is not null) watched.Changed -= Refresh;
+    }
+}

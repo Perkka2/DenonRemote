@@ -5,170 +5,150 @@
    per row, since the centre channel and the subwoofer don't offer the same choices as
    the fronts. Documents that are really a table, like input assign, are drawn as one. *@
 
-<section class="panel tight">
-    <h2>Receiver setup</h2>
-    <p class="muted-text">
-        Read straight from the receiver, in its own words. Settings that don't apply to
-        your configuration are left out, and ones it won't let you change right now are
-        shown read-only.
-    </p>
-
-    @foreach (var section in groups.Select(g => g.Section).Distinct())
+<SetupMenu Items="items" Index="Index" Selected="Selected" Listing="listing" OnSelect="item => OpenAsync((ConfigGroup)item.Key)">
+    @if (open is not null)
     {
-        <h3 class="section-name">@SectionName(section)</h3>
-        <div class="grid">
-            @foreach (var group in groups.Where(g => g.Section == section))
+        <section class="panel">
+            <div class="quick-head">
+                <h2>@open.Label</h2>
+                <span class="now">@open.Section/@open.Type</span>
+            </div>
+
+            @if (!string.IsNullOrEmpty(open.Note))
             {
-                var current = group;
-                <button class="tile @(open == current ? "active" : "") @(absent.Contains(current) ? "absent" : "")"
-                        @onclick="() => ToggleAsync(current)">
-                    @current.Label
-                </button>
-            }
-        </div>
-    }
-</section>
-
-@if (open is not null)
-{
-    <section class="panel">
-        <div class="quick-head">
-            <h2>@open.Label</h2>
-            <span class="now">@open.Section/@open.Type</span>
-        </div>
-
-        @if (!string.IsNullOrEmpty(open.Note))
-        {
-            <p class="muted-text">@open.Note</p>
-        }
-
-        @if (loading)
-        {
-            <p class="muted-text">Reading…</p>
-        }
-        else if (rows.Count == 0)
-        {
-            <p class="muted-text">This receiver doesn't have that setting.</p>
-        }
-        else if (Columns.Count > 1)
-        {
-            @* A table: one row per thing, one column per setting. Settings that belong
-               to no row in particular come first, as their own settings. *@
-            @foreach (var row in LooseRows)
-            {
-                var loose = row;
-                var looseChoices = Choices(loose);
-                <div class="setting wide">
-                    <span>@Label(loose)</span>
-                    @if (looseChoices.Count > 0 && !loose.Locked)
-                    {
-                        <select class="text" value="@loose.Value" @key="(reads, loose.Name, loose.Label)"
-                                @onchange="args => WriteAsync(loose, args)">
-                            @foreach (var choice in looseChoices)
-                            {
-                                <option value="@choice.Code" selected="@(choice.Code == loose.Value)">@choice.Text</option>
-                            }
-                        </select>
-                    }
-                    else
-                    {
-                        <span class="fact-value">@Display(loose)</span>
-                    }
-                </div>
+                <p class="muted-text">@open.Note</p>
             }
 
-            <div class="matrix">
-                <div class="matrix-row head">
-                    <span class="matrix-name"></span>
-                    @foreach (var column in Columns)
-                    {
-                        <span class="matrix-cell">@ColumnHeading(column)</span>
-                    }
-                </div>
-
-                @foreach (var index in Indexes)
+            @if (loading)
+            {
+                <p class="muted-text">Reading…</p>
+            }
+            else if (rows.Count == 0)
+            {
+                <p class="muted-text">This receiver doesn't have that setting.</p>
+            }
+            else if (Columns.Count > 1)
+            {
+                @* A table: one row per thing, one column per setting. Settings that belong
+                   to no row in particular come first, as their own settings. *@
+                @foreach (var row in LooseRows)
                 {
-                    var currentIndex = index;
-                    <div class="matrix-row">
-                        <span class="matrix-name">@RowName(currentIndex)</span>
-                        @foreach (var column in Columns)
+                    var loose = row;
+                    var looseChoices = Choices(loose);
+                    <div class="setting wide">
+                        <span>@Label(loose)</span>
+                        @if (looseChoices.Count > 0 && !loose.Locked)
                         {
-                            var cell = Cell(currentIndex, column);
-                            <span class="matrix-cell">
-                                @if (cell is null)
+                            <select class="text" value="@loose.Value" @key="(reads, loose.Name, loose.Label)"
+                                    @onchange="args => WriteAsync(loose, args)">
+                                @foreach (var choice in looseChoices)
                                 {
-                                    <span class="fact-value">—</span>
+                                    <option value="@choice.Code" selected="@(choice.Code == loose.Value)">@choice.Text</option>
                                 }
-                                else if (Choices(cell).Count > 0 && !cell.Locked)
-                                {
-                                    <select class="text" value="@cell.Value" @key="(reads, currentIndex, column)"
-                                            @onchange="args => WriteAsync(cell, args)">
-                                        @foreach (var choice in Choices(cell))
-                                        {
-                                            <option value="@choice.Code" selected="@(choice.Code == cell.Value)">@choice.Text</option>
-                                        }
-                                    </select>
-                                }
-                                else
-                                {
-                                    <span class="fact-value">@Display(cell)</span>
-                                }
-                            </span>
+                            </select>
+                        }
+                        else
+                        {
+                            <span class="fact-value">@Display(loose)</span>
                         }
                     </div>
                 }
-            </div>
-        }
-        else
-        {
-            @foreach (var row in rows)
-            {
-                var current = row;
-                var choices = Choices(current);
-                <div class="setting wide">
-                    <span>@Label(current)</span>
-                    @if (choices.Count > 0 && !current.Locked)
-                    {
-                        <select class="text" value="@current.Value" @key="(reads, Key(current))"
-                                @onchange="args => WriteAsync(current, args)">
-                            @foreach (var choice in choices)
-                            {
-                                <option value="@choice.Code" selected="@(choice.Code == current.Value)">@choice.Text</option>
-                            }
-                        </select>
-                    }
-                    else if (current.IsNumeric && !current.Locked)
-                    {
-                        @* Distances and level trims are numbers the receiver states
-                           rather than lists it offers; as read-only facts they looked
-                           like settings the app had given up on. *@
-                        <span class="valued">
-                            <input class="text narrow" value="@current.Value"
-                                   @key="(reads, Key(current))"
-                                   @onchange="args => Typed(current, args)" />
-                            <button class="pill" @onclick="() => SetAsync(current)">Set</button>
-                        </span>
-                    }
-                    else
-                    {
-                        <span class="fact-value">@Display(current)</span>
-                        @if (current.Locked)
+
+                <div class="matrix">
+                    <div class="matrix-row head">
+                        <span class="matrix-name"></span>
+                        @foreach (var column in Columns)
                         {
-                            <span class="hint">fixed by the current setup</span>
+                            <span class="matrix-cell">@ColumnHeading(column)</span>
                         }
+                    </div>
+
+                    @foreach (var index in Indexes)
+                    {
+                        var currentIndex = index;
+                        <div class="matrix-row">
+                            <span class="matrix-name">@RowName(currentIndex)</span>
+                            @foreach (var column in Columns)
+                            {
+                                var cell = Cell(currentIndex, column);
+                                <span class="matrix-cell">
+                                    @if (cell is null)
+                                    {
+                                        <span class="fact-value">—</span>
+                                    }
+                                    else if (Choices(cell).Count > 0 && !cell.Locked)
+                                    {
+                                        <select class="text" value="@cell.Value" @key="(reads, currentIndex, column)"
+                                                @onchange="args => WriteAsync(cell, args)">
+                                            @foreach (var choice in Choices(cell))
+                                            {
+                                                <option value="@choice.Code" selected="@(choice.Code == cell.Value)">@choice.Text</option>
+                                            }
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <span class="fact-value">@Display(cell)</span>
+                                    }
+                                </span>
+                            }
+                        </div>
                     }
                 </div>
             }
-        }
+            else
+            {
+                @foreach (var row in rows)
+                {
+                    var current = row;
+                    var choices = Choices(current);
+                    <div class="setting wide">
+                        <span>@Label(current)</span>
+                        @if (choices.Count > 0 && !current.Locked)
+                        {
+                            <select class="text" value="@current.Value" @key="(reads, Key(current))"
+                                    @onchange="args => WriteAsync(current, args)">
+                                @foreach (var choice in choices)
+                                {
+                                    <option value="@choice.Code" selected="@(choice.Code == current.Value)">@choice.Text</option>
+                                }
+                            </select>
+                        }
+                        else if (current.IsNumeric && !current.Locked)
+                        {
+                            @* Distances and level trims are numbers the receiver states
+                               rather than lists it offers; as read-only facts they looked
+                               like settings the app had given up on. *@
+                            <span class="valued">
+                                <input class="text narrow" value="@current.Value"
+                                       @key="(reads, Key(current))"
+                                       @onchange="args => Typed(current, args)" />
+                                <button class="pill" @onclick="() => SetAsync(current)">Set</button>
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="fact-value">@Display(current)</span>
+                            @if (current.Locked)
+                            {
+                                <span class="hint">fixed by the current setup</span>
+                            }
+                        }
+                    </div>
+                }
+            }
 
-        @if (!string.IsNullOrEmpty(message))
-        {
-            <p class="muted-text">@message</p>
-        }
-    </section>
-}
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <p class="muted-text">@message</p>
+            }
+        </section>
+    }
+</SetupMenu>
 
+@implements IDisposable
 @inject AjaxUiReader Ui
+@inject SetupIndexCache Cache
 @inject ILogger<SetupBrowser> Log
 
 @code {
@@ -176,8 +156,12 @@
 
     private IReadOnlyList<ConfigGroup> groups = AjaxCatalog.Groups;
 
-    /// <summary>Groups this unit turned out not to have, so they stop looking live.</summary>
-    private readonly HashSet<ConfigGroup> absent = [];
+    /// <summary>The same screens as the menu shows them, and what has been read of them.</summary>
+    private IReadOnlyList<SetupItem> items = [];
+    private SetupIndex Index => Cache.For(Client.Config.Host);
+    private SetupItem? Selected => open is null ? null : items.FirstOrDefault(i => Equals(i.Key, open));
+    private bool listing = true;
+    private readonly CancellationTokenSource leaving = new();
 
     /// <summary>The section names the receiver uses in its URLs, said properly.</summary>
     private static string SectionName(string section) => section.ToLowerInvariant() switch
@@ -224,15 +208,81 @@
         try
         {
             var live = await Ui.ReadAsync(Client.Config.Host, CancellationToken.None);
-            if (live.Count == 0) return;
-
-            var described = live.Select(g => g.Section).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            groups = [.. live, .. AjaxCatalog.Groups.Where(g => !described.Contains(g.Section))];
+            if (live.Count > 0)
+            {
+                var described = live.Select(g => g.Section).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                groups = [.. live, .. AjaxCatalog.Groups.Where(g => !described.Contains(g.Section))];
+            }
         }
         catch (Exception ex)
         {
             Log.LogDebug("Reading the setup UI failed: {Message}", ex.Message);
         }
+
+        items = groups.Select(g => new SetupItem(g, SectionName(g.Section), g.Label)).ToList();
+        listing = false;
+
+        // Every screen, once, in the background: that is what tells the menu which
+        // ones this unit lacks, and what lets a setting be found by name.
+        _ = Index.FillAsync(items, async item =>
+        {
+            var group = (ConfigGroup)item.Key;
+            var (read, _) = await Client.ReadConfigAsync(group);
+            return Facts(group, read);
+        }, leaving.Token);
+    }
+
+    public void Dispose()
+    {
+        leaving.Cancel();
+        leaving.Dispose();
+    }
+
+    /// <summary>
+    /// A screen as words, for the search: each setting's name and what it is set to,
+    /// said the way the screen itself would say them. A table cell takes both axes.
+    /// </summary>
+    internal static IReadOnlyList<SetupFact> Facts(ConfigGroup group, IReadOnlyList<ConfigRow> rows)
+    {
+        var heading = HeadingColumnOf(rows);
+        var indexes = rows.Where(r => r.Index is not null).Select(r => r.Index!).Distinct().ToList();
+        var names = rows.Where(r => r.Index is not null).Select(r => r.Name).Distinct().Where(n => n != heading).ToList();
+        var table = indexes.Count > 1 && names.Count > 1;
+
+        string RowName(string index)
+        {
+            if (heading is not null &&
+                rows.FirstOrDefault(r => r.Index == index && r.Name == heading)?.Value is { Length: > 0 } said)
+                return said;
+
+            foreach (var name in names)
+                if (AjaxLabels.RowName(group.Section, group.Type, name, index) is { Length: > 0 } named) return named;
+
+            return index;
+        }
+
+        var facts = new List<SetupFact>();
+        foreach (var row in rows)
+        {
+            if (row.Name == heading) continue;
+
+            var cell = table && row.Index is not null;
+            // The summary block that repeats a table's columns: the table has them.
+            if (table && row.Index is null && names.Contains(row.Name)) continue;
+
+            var label = cell
+                ? $"{RowName(row.Index!)} · {ColumnHeading(row.Name)}"
+                : AjaxLabels.Label(group.Section, group.Type, row.Name, row.Index, row.Label);
+
+            var value = row.Value.Length == 0 ? "—"
+                : AjaxLabels.Choices(group.Section, group.Type, row.Name, row.Index).FirstOrDefault(c => c.Key == row.Value).Value
+                  ?? row.Options.FirstOrDefault(o => o.Code == row.Value)?.Text
+                  ?? AjaxLabels.Value(group.Section, group.Type, row.Name, row.Value, row.Index);
+
+            facts.Add(new SetupFact(label, value));
+        }
+
+        return facts;
     }
 
     // ---------------------------------------------------------------- shape
@@ -404,10 +454,8 @@
 
     // ---------------------------------------------------------------- actions
 
-    private async Task ToggleAsync(ConfigGroup group)
+    private async Task OpenAsync(ConfigGroup group)
     {
-        if (open == group) { open = null; rows = []; return; }
-
         open = group;
         rows = [];
         message = "";
@@ -416,7 +464,7 @@
         {
             (rows, root) = await Client.ReadConfigAsync(group);
             reads++;
-            if (rows.Count == 0) absent.Add(group); else absent.Remove(group);
+            Index.Set(group, Facts(group, rows));
         }
         finally
         {
@@ -457,6 +505,7 @@
         // Read it back rather than trust the write: a setting the receiver won't take
         // simply comes back unchanged, and saying so beats pretending.
         (rows, root) = await Client.ReadConfigAsync(open);
+        Index.Set(open, Facts(open, rows));
         // The read may put a dropdown back to what it was. Blazor won't touch a <select>
         // whose bound value it thinks is unchanged, so the control would sit there
         // showing the value the receiver just declined: make them new elements instead.

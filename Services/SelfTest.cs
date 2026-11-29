@@ -39,6 +39,7 @@ public static class SelfTest
         Scenes();
         StatusChecks();
         DataFolder();
+        SetupSearch();
 
         Console.WriteLine();
         Console.WriteLine($"  {_passed} passed, {Failures.Count} failed");
@@ -1589,6 +1590,76 @@ public static class SelfTest
     }
 
     /// <summary>Where settings go when nothing says, and when something does.</summary>
+    /// <summary>The setup tab's index: which screens a unit lacks, and where a setting lives.</summary>
+    private static void SetupSearch()
+    {
+        var crossovers = new SetupItem(new ConfigGroup("speakers", 6, "Crossovers"), "Speakers", "Crossovers");
+        var hdmi = new SetupItem(new ConfigGroup("video", 3, "HDMI setup"), "Video", "HDMI setup");
+        var dirac = new SetupItem(new ConfigGroup("audio", 9, "Dirac Live"), "Audio", "Dirac Live");
+        var eco = new SetupItem(new ConfigGroup("general", 2, "ECO"), "General", "ECO");
+        SetupItem[] items = [crossovers, hdmi, dirac, eco];
+
+        var index = new SetupIndex();
+        Check("nothing is absent before it is read", !index.IsAbsent(dirac.Key) && !index.IsKnown(dirac.Key));
+        Check("an unread screen is still found by its name", index.Search(items, "crossover").Single().Item == crossovers);
+
+        var reads = new List<string>();
+        index.FillAsync(items, item =>
+        {
+            reads.Add(item.Label);
+            IReadOnlyList<SetupFact>? facts = item.Label switch
+            {
+                "Crossovers" => [new("Front", "80 Hz"), new("Centre", "100 Hz")],
+                "HDMI setup" => [new("HDMI Audio Out", "AVR"), new("HDMI Control", "Off")],
+                "ECO" => throw new HttpRequestException("the receiver hung up"),
+                _ => [],
+            };
+            return Task.FromResult(facts);
+        }).GetAwaiter().GetResult();
+
+        Check("every screen is read once, in menu order",
+            reads.SequenceEqual(["Crossovers", "HDMI setup", "Dirac Live", "ECO"]));
+        Check("a screen with nothing in it is absent", index.IsAbsent(dirac.Key));
+        Check("a screen that failed to read is not", !index.IsKnown(eco.Key) && !index.IsAbsent(eco.Key));
+        Check("the read is over", !index.Filling && index.Known == 3);
+
+        var byValue = index.Search(items, "100 hz");
+        Check("a setting is found by what it is set to",
+            byValue.Count == 1 && byValue[0].Item == crossovers && byValue[0].Facts.Single().Label == "Centre");
+        var byName = index.Search(items, "hdmi");
+        Check("a screen matched by name comes back whole", byName.Single().Item == hdmi && byName[0].Facts.Count == 0);
+        Check("every word has to match", index.Search(items, "hdmi control").Single().Facts.Single().Value == "Off"
+            && index.Search(items, "hdmi crossover").Count == 0);
+        Check("the screen's name counts towards a setting's match",
+            index.Search(items, "video control").Single().Facts.Single().Label == "HDMI Control");
+        Check("a missing screen is left out of the results", index.Search(items, "dirac").Count == 0);
+        Check("unless asked for", index.Search(items, "dirac", includeAbsent: true).Single().Item == dirac);
+        Check("an empty search finds nothing", index.Search(items, "  ").Count == 0);
+
+        reads.Clear();
+        index.FillAsync(items, item => { reads.Add(item.Label); return Task.FromResult<IReadOnlyList<SetupFact>?>([new("Mode", "On")]); })
+            .GetAwaiter().GetResult();
+        Check("a second pass reads only what is still unknown", reads.SequenceEqual(["ECO"]) && index.Known == 4);
+
+        // The words a screen's rows are indexed under, for a list and for a table.
+        var list = SetupBrowser.Facts(new ConfigGroup("general", 2, "ECO"),
+            [new ConfigRow("Mode", "Mode", "1", [new ConfigChoice("1", "On"), new ConfigChoice("2", "Off")], null, false)]);
+        Check("a list row is indexed by its label and its value in words",
+            list.Single().Value == "On");
+
+        var table = SetupBrowser.Facts(new ConfigGroup("inputs", 99, "Test table"),
+        [
+            new ConfigRow("Name", "Name", "Blu-ray", [], "1", false),
+            new ConfigRow("Hdmi", "Hdmi", "3", [new ConfigChoice("3", "HDMI 3")], "1", false),
+            new ConfigRow("Digital", "Digital", "0", [new ConfigChoice("0", "None")], "1", false),
+            new ConfigRow("Name", "Name", "Game", [], "2", false),
+            new ConfigRow("Hdmi", "Hdmi", "4", [new ConfigChoice("4", "HDMI 4")], "2", false),
+            new ConfigRow("Digital", "Digital", "0", [new ConfigChoice("0", "None")], "2", false),
+        ]);
+        Check("a table cell is indexed under its row and its column",
+            table.Count == 4 && table.Contains(new SetupFact("Game · Hdmi", "HDMI 4")));
+    }
+
     private static void DataFolder()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

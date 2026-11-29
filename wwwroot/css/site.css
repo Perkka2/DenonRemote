@@ -638,3 +638,50 @@ select.text { appearance: none; }
 .browse-text span { color: var(--dim); font-size: 13px; }
 .thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--panel-2); flex: none; }
 .browse-actions { display: flex; gap: 6px; padding-left: 54px; }
+
+/* ---------------------------------------------------------------- setup menu */
+
+.setup-find { margin-bottom: 12px; }
+.setup-find-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.setup-find-foot .hint { margin-left: 0; }
+.setup-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); cursor: pointer; }
+.setup-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+/* Two panes need more room than the app's phone-width column, so on a wide
+   screen this one block steps outside it; the search box above stays in line. */
+.setup-split {
+    display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px; align-items: start;
+    width: min(980px, 96vw); position: relative; left: 50%; transform: translateX(-50%);
+}
+.setup-menu { gap: 2px; position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.setup-screen { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.setup-back { display: none; align-self: flex-start; }
+
+.setup-section, .setup-item {
+    all: unset; box-sizing: border-box; width: 100%; cursor: pointer; font-size: 14px;
+}
+.setup-section { display: flex; align-items: center; gap: 8px; padding: 10px 6px; border-radius: 8px; color: var(--text); font-weight: 600; }
+.setup-section:hover { background: var(--accent-soft); }
+.setup-section:focus-visible, .setup-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.setup-chevron { width: 12px; flex: none; color: var(--dim); }
+.setup-section-name { flex: 1; }
+.setup-count { color: var(--dim); font-size: 12px; font-weight: 400; }
+
+.setup-item { display: block; padding: 8px 10px 8px 26px; border-radius: 8px; color: var(--dim); }
+.setup-item:hover { color: var(--text); }
+.setup-item.active { color: var(--text); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.setup-item.absent { opacity: .45; }
+
+.setup-item.result { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border-bottom: 1px solid var(--line); border-radius: 0; }
+.setup-result-screen { color: var(--text); }
+.setup-result-fact { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.setup-result-fact span:last-child { color: var(--text); text-align: right; }
+
+@media (max-width: 760px) {
+    .setup-split { grid-template-columns: minmax(0, 1fr); width: auto; left: 0; transform: none; }
+    .setup-split.at-menu .setup-screen, .setup-split.at-screen .setup-menu { display: none; }
+    .setup-menu { position: static; max-height: none; }
+    .setup-section { padding: 13px 6px; }
+    .setup-item { padding: 12px 10px 12px 26px; }
+    .setup-back { display: inline-block; }
+}

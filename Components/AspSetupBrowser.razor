@@ -5,159 +5,146 @@
    has to be translated. Reading only: the page's form is where the receiver
    applies a change, and what it does with a partial post is not established. *@
 
+@implements IDisposable
 @inject ILogger<AspSetupBrowser> Log
+@inject SetupIndexCache Cache
 
-<section class="panel tight">
-    <h2>Receiver setup</h2>
-
-    @if (groups.Count == 0)
+<SetupMenu Items="items" Index="Index" Selected="Selected" Listing="reading" OnSelect="item => OpenAsync((AspGroup)item.Key)">
+    @if (open is not null)
     {
-        <p class="muted-text">@(reading ? "Reading the receiver's menus…" : "This receiver didn't list any settings.")</p>
-    }
+        <section class="panel">
+            <div class="quick-head">
+                <h2>@(screen?.Title is { Length: > 0 } title ? title : open.Label)</h2>
+                <span class="now">@open.Section</span>
+            </div>
 
-    @foreach (var menu in groups.Select(g => g.Section).Distinct())
-    {
-        <h3 class="section-name">@menu</h3>
-        <div class="grid">
-            @foreach (var group in groups.Where(g => g.Section == menu))
+            @if (loading)
             {
-                var current = group;
-                <button class="tile @(open == current ? "active" : "")" @onclick="() => ToggleAsync(current)">
-                    @current.Label
-                </button>
+                <p class="muted-text">Reading…</p>
             }
-        </div>
-    }
-</section>
-
-@if (open is not null)
-{
-    <section class="panel">
-        <div class="quick-head">
-            <h2>@(screen?.Title is { Length: > 0 } title ? title : open.Label)</h2>
-            <span class="now">@open.Section</span>
-        </div>
-
-        @if (loading)
-        {
-            <p class="muted-text">Reading…</p>
-        }
-        else if (screen is null)
-        {
-            <p class="muted-text">This receiver didn't serve that page.</p>
-        }
-        else
-        {
-            @if (screen.Help.Length > 0)
+            else if (screen is null)
             {
-                <p class="muted-text">@screen.Help</p>
-            }
-            @if (screen.LockedBy is { } why)
-            {
-                <p class="muted-text">Nothing here can change while @why.</p>
-            }
-            @if (Elsewhere)
-            {
-                @* The EQ tab drives the same bands with a proper set of sliders and
-                   reads them back; a second, worse copy of it here would only be a
-                   way to disagree with itself. *@
-                <p class="muted-text">The band controls are on the <strong>EQ</strong> tab.</p>
-            }
-
-            @if (!string.IsNullOrEmpty(message))
-            {
-                <p class="muted-text">@message</p>
-            }
-
-            @if (screen.Rows.Count == 0)
-            {
-                <p class="muted-text">Nothing on this page to show.</p>
-            }
-            else if (Columns.Count > 1)
-            {
-                <div class="matrix">
-                    <div class="matrix-row head">
-                        <span class="matrix-name"></span>
-                        @foreach (var column in Columns)
-                        {
-                            <span class="matrix-cell">@column</span>
-                        }
-                    </div>
-                    @foreach (var index in Indexes)
-                    {
-                        <div class="matrix-row">
-                            <span class="matrix-name">@index</span>
-                            @foreach (var column in Columns)
-                            {
-                                    var cell = Cell(index, column);
-                                <span class="matrix-cell">
-                                    @if (cell is not null && cell.Editable && !Elsewhere)
-                                    {
-                                        <select class="text" value="@cell.Value" @key="(reads, index, column)"
-                                                @onchange="args => WriteAsync(cell, args)">
-                                            @foreach (var choice in cell.Options)
-                                            {
-                                                <option value="@choice.Code" selected="@(choice.Code == cell.Value)">@choice.Text</option>
-                                            }
-                                        </select>
-                                    }
-                                    else
-                                    {
-                                        <span class="fact-value">@Display(cell)</span>
-                                    }
-                                </span>
-                            }
-                        </div>
-                    }
-                </div>
+                <p class="muted-text">This receiver didn't serve that page.</p>
             }
             else
             {
-                @foreach (var row in screen.Rows)
+                @if (screen.Help.Length > 0)
                 {
-                    var current = row;
-                    <div class="setting wide">
-                        <span>@current.Label</span>
-                        @if (current.Editable && !Elsewhere)
-                        {
-                            <select class="text" value="@current.Value" @key="(reads, current.Name)"
-                                    @onchange="args => WriteAsync(current, args)">
-                                @foreach (var choice in current.Options)
-                                {
-                                    <option value="@choice.Code" selected="@(choice.Code == current.Value)">@choice.Text</option>
-                                }
-                            </select>
-                        }
-                        else if (current.NeedsArming && !current.Locked && !Elsewhere)
-                        {
-                            @* A number the receiver only takes when its Set is pressed:
-                               the page works that way, so this does too. *@
-                            <span class="valued">
-                                <input class="text narrow" value="@current.Value" @key="(reads, current.Name)"
-                                       @onchange="args => Typed(current, args)" />
-                                <button class="pill" @onclick="() => SetAsync(current)">Set</button>
-                            </span>
-                        }
-                        else
-                        {
-                            <span class="fact-value">@Display(current)</span>
-                            @if (current.Locked && current.HasOptions)
+                    <p class="muted-text">@screen.Help</p>
+                }
+                @if (screen.LockedBy is { } why)
+                {
+                    <p class="muted-text">Nothing here can change while @why.</p>
+                }
+                @if (Elsewhere)
+                {
+                    @* The EQ tab drives the same bands with a proper set of sliders and
+                       reads them back; a second, worse copy of it here would only be a
+                       way to disagree with itself. *@
+                    <p class="muted-text">The band controls are on the <strong>EQ</strong> tab.</p>
+                }
+
+                @if (!string.IsNullOrEmpty(message))
+                {
+                    <p class="muted-text">@message</p>
+                }
+
+                @if (screen.Rows.Count == 0)
+                {
+                    <p class="muted-text">Nothing on this page to show.</p>
+                }
+                else if (Columns.Count > 1)
+                {
+                    <div class="matrix">
+                        <div class="matrix-row head">
+                            <span class="matrix-name"></span>
+                            @foreach (var column in Columns)
                             {
-                                <span class="hint">locked</span>
+                                <span class="matrix-cell">@column</span>
                             }
+                        </div>
+                        @foreach (var index in Indexes)
+                        {
+                            <div class="matrix-row">
+                                <span class="matrix-name">@index</span>
+                                @foreach (var column in Columns)
+                                {
+                                        var cell = Cell(index, column);
+                                    <span class="matrix-cell">
+                                        @if (cell is not null && cell.Editable && !Elsewhere)
+                                        {
+                                            <select class="text" value="@cell.Value" @key="(reads, index, column)"
+                                                    @onchange="args => WriteAsync(cell, args)">
+                                                @foreach (var choice in cell.Options)
+                                                {
+                                                    <option value="@choice.Code" selected="@(choice.Code == cell.Value)">@choice.Text</option>
+                                                }
+                                            </select>
+                                        }
+                                        else
+                                        {
+                                            <span class="fact-value">@Display(cell)</span>
+                                        }
+                                    </span>
+                                }
+                            </div>
                         }
                     </div>
                 }
+                else
+                {
+                    @foreach (var row in screen.Rows)
+                    {
+                        var current = row;
+                        <div class="setting wide">
+                            <span>@current.Label</span>
+                            @if (current.Editable && !Elsewhere)
+                            {
+                                <select class="text" value="@current.Value" @key="(reads, current.Name)"
+                                        @onchange="args => WriteAsync(current, args)">
+                                    @foreach (var choice in current.Options)
+                                    {
+                                        <option value="@choice.Code" selected="@(choice.Code == current.Value)">@choice.Text</option>
+                                    }
+                                </select>
+                            }
+                            else if (current.NeedsArming && !current.Locked && !Elsewhere)
+                            {
+                                @* A number the receiver only takes when its Set is pressed:
+                                   the page works that way, so this does too. *@
+                                <span class="valued">
+                                    <input class="text narrow" value="@current.Value" @key="(reads, current.Name)"
+                                           @onchange="args => Typed(current, args)" />
+                                    <button class="pill" @onclick="() => SetAsync(current)">Set</button>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="fact-value">@Display(current)</span>
+                                @if (current.Locked && current.HasOptions)
+                                {
+                                    <span class="hint">locked</span>
+                                }
+                            }
+                        </div>
+                    }
+                }
             }
-        }
-    </section>
-}
+        </section>
+    }
+</SetupMenu>
 
 @code {
     [Parameter, EditorRequired] public AspSetupClient Setup { get; set; } = default!;
     [Parameter, EditorRequired] public string Host { get; set; } = "";
 
     private IReadOnlyList<AspGroup> groups = [];
+
+    /// <summary>The same screens as the menu shows them, and what has been read of them.</summary>
+    private IReadOnlyList<SetupItem> items = [];
+    private SetupIndex Index => Cache.For(Host);
+    private SetupItem? Selected => open is null ? null : items.FirstOrDefault(i => Equals(i.Key, open));
+    private readonly CancellationTokenSource leaving = new();
     private AspGroup? open;
     private AspPage? screen;
     private bool loading;
@@ -188,6 +175,35 @@
         {
             reading = false;
         }
+
+        items = groups.Select(g => new SetupItem(g, g.Section, g.Label)).ToList();
+
+        // Every page, once, in the background: so a setting can be found by name.
+        _ = Index.FillAsync(items, async item =>
+        {
+            var frame = await Setup.ContentFrameAsync(Host, ((AspGroup)item.Key).Path, leaving.Token);
+            return Facts(frame is null ? null : await Setup.ReadAsync(Host, frame, leaving.Token));
+        }, leaving.Token);
+    }
+
+    public void Dispose()
+    {
+        leaving.Cancel();
+        leaving.Dispose();
+    }
+
+    /// <summary>A page as words, for the search. A table cell takes both axes.</summary>
+    internal static IReadOnlyList<SetupFact> Facts(AspPage? page)
+    {
+        if (page is null) return [];
+
+        var indexed = page.Rows.Where(r => r.Index is not null).ToList();
+        var table = indexed.Select(r => r.Name).Distinct().Count() > 1
+                    && indexed.Select(r => r.Index).Distinct().Count() > 1;
+
+        return page.Rows
+            .Select(r => new SetupFact(table && r.Index is not null ? $"{r.Index} · {r.Name}" : r.Label, Display(r)))
+            .ToList();
     }
 
     private IReadOnlyList<string> Indexes => screen is null ? []
@@ -268,10 +284,8 @@
             : $"{row.Label} didn't change — the receiver still reports {Display(after)}.";
     }
 
-    private async Task ToggleAsync(AspGroup group)
+    private async Task OpenAsync(AspGroup group)
     {
-        if (open == group) { open = null; screen = null; message = ""; return; }
-
         open = group;
         screen = null;
         message = "";
@@ -284,6 +298,7 @@
             if (content is not null)
                 screen = await Setup.ReadAsync(Host, content, CancellationToken.None);
             reads++;
+            Index.Set(group, Facts(screen));
         }
         catch (Exception ex)
         {

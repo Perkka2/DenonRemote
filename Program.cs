@@ -151,6 +151,7 @@ builder.Services.AddSingleton<GraphicEqClient>();
 builder.Services.AddSingleton<AjaxConfigClient>();
 builder.Services.AddSingleton<ReceiverInfoReader>();
 builder.Services.AddSingleton<AjaxUiReader>();
+builder.Services.AddSingleton<SetupIndexCache>();
 builder.Services.AddHostedService<RegistryHostedService>();
 
 var app = builder.Build();
