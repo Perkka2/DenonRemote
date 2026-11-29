@@ -299,7 +299,11 @@ public sealed class DenonClient : IAsyncDisposable
         _signal.Release();
     }
 
-    public void Refresh() => QueryAll();
+    public void Refresh()
+    {
+        lock (_gate) _refused.Clear();
+        QueryAll();
+    }
 
     private void StatusTick()
     {
@@ -426,7 +430,36 @@ public sealed class DenonClient : IAsyncDisposable
             var outcome = Matches(change.Expected, actual) ? CommandOutcome.Confirmed : CommandOutcome.Mismatch;
             _statuses[key] = new CommandStatus(key, change.Label, change.Command, change.Expected,
                 actual, outcome, DateTimeOffset.Now);
+
+            if (outcome == CommandOutcome.Confirmed) _refused.Remove(key);
+            else _refused.Add(key);
         }
+    }
+
+    /// <summary>
+    /// Settings the receiver turned down since the sound mode or input last changed.
+    /// Most of the sound menu only applies in some modes, and the receiver does not
+    /// say which: it just ignores the command. Once it has, the control is shown as
+    /// unavailable instead of inviting the same failure again.
+    /// </summary>
+    private readonly HashSet<string> _refused = new(StringComparer.Ordinal);
+    private string? _reportedMode;
+    private string? _reportedSource;
+
+    public bool Refused(string key)
+    {
+        lock (_gate) return _refused.Contains(key);
+    }
+
+    /// <summary>A new mode or input is a new set of rules: forget what was refused,
+    /// and ask again which surround parameters apply.</summary>
+    private void SoundContextChanged()
+    {
+        lock (_gate) _refused.Clear();
+
+        foreach (var spec in SurroundParameters.All) State.Audio.Parameters.Remove(spec.Key);
+        foreach (var spec in SurroundParameters.All) Send(spec.Query);
+        Send("SSSMG ?");
     }
 
     private static bool Matches(string? expected, string? actual)
@@ -456,6 +489,7 @@ public sealed class DenonClient : IAsyncDisposable
             foreach (var change in expired)
             {
                 _pending.Remove(change.Key);
+                _refused.Add(change.Key);
                 _statuses[change.Key] = new CommandStatus(change.Key, change.Label, change.Command,
                     change.Expected, null, CommandOutcome.NoResponse, DateTimeOffset.Now);
             }
@@ -1111,7 +1145,7 @@ public sealed class DenonClient : IAsyncDisposable
     {
         string[] queries =
         [
-            "PW?", "ZM?", "MV?", "MU?", "SI?", "MS?", "SLP?",
+            "PW?", "ZM?", "MV?", "MU?", "SI?", "MS?", "SSSMG ?", "SLP?",
             "PSTONE CTRL ?", "PSBAS ?", "PSTRE ?", "PSSWL ?", "PSDIL ?",
             "PSDYNEQ ?", "PSDYNVOL ?", "PSMULTEQ: ?", "PSRSTR ?",
             "CV?",
@@ -1337,16 +1371,27 @@ public sealed class DenonClient : IAsyncDisposable
         }
         else if (line.StartsWith("SI", StringComparison.Ordinal))
         {
+            // Against what the receiver last said, not State: a tap in the app has
+            // already put the new input there by the time the answer arrives.
+            var moved = _reportedSource is not null && _reportedSource != line[2..];
+            _reportedSource = line[2..];
             State.Main.Source = line[2..];
             Confirm("Z1SI", line[2..]);
+            if (moved) SoundContextChanged();
         }
         else if (line.StartsWith("MSQUICK", StringComparison.Ordinal))
         {
             State.QuickSelect = int.TryParse(line.AsSpan(7, 1), out var slot) ? slot : State.QuickSelect;
             Confirm("QUICK", State.QuickSelect?.ToString());
         }
+        else if (line.StartsWith("SSSMG ", StringComparison.Ordinal))
+            // Which of the remote's mode buttons is in force: MOV, MUS, GAM or PUR.
+            State.SoundModeGroup = line[6..].Trim();
         else if (line.StartsWith("MS", StringComparison.Ordinal))
         {
+            var moved = _reportedMode is not null && _reportedMode != line[2..];
+            _reportedMode = line[2..];
+            if (moved) SoundContextChanged();
             State.SoundMode = line[2..];
             Confirm("MS", line[2..]);
         }

@@ -70,6 +70,12 @@ public sealed class ReceiverState
     public double VolumeMax { get; set; } = 98;
     public string? SoundMode { get; set; }
 
+    /// <summary>
+    /// The mode button last pressed - MOV, MUS, GAM or PUR - which is not the mode:
+    /// Movie lands on whatever suits the signal ("DOLBY SURROUND", "MCH STEREO").
+    /// </summary>
+    public string? SoundModeGroup { get; set; }
+
     private readonly Dictionary<int, ZoneState> _zones = new()
     {
         [1] = new ZoneState(),

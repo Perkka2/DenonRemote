@@ -14,12 +14,18 @@
         {
             <span class="hint">Direct modes bypass tone control</span>
         }
+        else if (ToneOff)
+        {
+            <span class="hint">Switch it on to set bass and treble</span>
+        }
     </div>
 
     <LevelSlider Label="Bass" Value="Audio.Bass" Min="44" Max="56" Step="1"
-                 Disabled="@(Disabled || ToneLocked)" ValueChanged="Client.SetBass" />
+                 Disabled="@(Disabled || ToneLocked || ToneOff)" Unavailable="@Client.Refused("PS:BAS")"
+                 ValueChanged="Client.SetBass" />
     <LevelSlider Label="Treble" Value="Audio.Treble" Min="44" Max="56" Step="1"
-                 Disabled="@(Disabled || ToneLocked)" ValueChanged="Client.SetTreble" />
+                 Disabled="@(Disabled || ToneLocked || ToneOff)" Unavailable="@Client.Refused("PS:TRE")"
+                 ValueChanged="Client.SetTreble" />
     @* Some units have a switch in front of the subwoofer level, and ignore the level
        while it is off - which looks exactly like a slider that does not work. *@
     @if (Audio.SubwooferAdjust is not null)
@@ -38,11 +44,13 @@
     }
 
     <LevelSlider Label="@(TwoSubwoofers ? "Subwoofer 1" : "Subwoofer")" Value="Audio.Subwoofer"
-                 Disabled="@(Disabled || SubwooferLocked)" ValueChanged="Client.SetSubwoofer" />
+                 Disabled="@(Disabled || SubwooferLocked)" Unavailable="@Client.Refused("PS:SWL")"
+                 ValueChanged="Client.SetSubwoofer" />
     @if (TwoSubwoofers)
     {
         <LevelSlider Label="Subwoofer 2" Value="Audio.Subwoofer2"
-                     Disabled="@(Disabled || SubwooferLocked)" ValueChanged="Client.SetSubwoofer2" />
+                     Disabled="@(Disabled || SubwooferLocked)" Unavailable="@Client.Refused("PS:SWL2")"
+                     ValueChanged="Client.SetSubwoofer2" />
     }
     @if (Audio.DialogAdjust is not null)
     {
@@ -70,18 +78,22 @@
 
     <div class="toggle-row">
         <button class="pill @(Audio.DynamicEq == true ? "active" : "")"
-                disabled="@Disabled"
+                disabled="@(Disabled || Client.Refused("PS:DYNEQ"))"
                 @onclick="() => Client.SetDynamicEq(Audio.DynamicEq != true)">
             Dynamic EQ @(Audio.DynamicEq == true ? "on" : "off")
         </button>
+        @if (Client.Refused("PS:DYNEQ"))
+        {
+            <span class="hint" title="@LevelSlider.UnavailableNote">Not available right now</span>
+        }
     </div>
 
     <OptionRow Label="MultEQ" Options="DenonCatalog.MultEqModes" Current="@Audio.MultEq"
-               Disabled="@Disabled" Selected="Client.SetMultEq" />
+               Disabled="@Disabled" Unavailable="@Client.Refused("PS:MULTEQ")" Selected="Client.SetMultEq" />
     <OptionRow Label="Dyn. Volume" Options="DenonCatalog.DynamicVolumes" Current="@Audio.DynamicVolume"
-               Disabled="@Disabled" Selected="Client.SetDynamicVolume" />
+               Disabled="@Disabled" Unavailable="@Client.Refused("PS:DYNVOL")" Selected="Client.SetDynamicVolume" />
     <OptionRow Label="Restorer" Options="DenonCatalog.RestorerModes" Current="@Audio.Restorer"
-               Disabled="@Disabled" Selected="Client.SetRestorer" />
+               Disabled="@Disabled" Unavailable="@Client.Refused("PS:RSTR")" Selected="Client.SetRestorer" />
 </section>
 
 @if (Audio.ChannelOrder.Count > 0)
@@ -94,6 +106,7 @@
             <LevelSlider Label="@DenonCatalog.LabelForChannel(code)"
                          Value="Audio.Channels[code]"
                          Disabled="@Disabled"
+                         Unavailable="@Client.Refused("CV:" + code)"
                          ValueChanged="value => Client.SetChannelLevel(code, value)" />
         }
     </section>
@@ -106,6 +119,7 @@
     private bool Disabled => !Client.State.Online || Client.State.Main.Power != true;
 
     private bool SubwooferLocked => Audio.SubwooferAdjust == false;
+    private bool ToneOff => Audio.ToneControl == false;
     private bool DialogLocked => Audio.DialogAdjust == false;
 
     // A unit that can drive two reports a second level even with one connected, so

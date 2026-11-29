@@ -938,6 +938,37 @@ public static class SelfTest
             twoSubs.LastFailure is null && twoSubs.State.System.VideoSelect == "DVD");
         Check("the switch is remembered", twoSubs.State.System.VideoSelectSwitch);
         twoSubs.ClearStatuses();
+
+        // A setting the receiver turns down is remembered as unavailable until the
+        // sound mode or the input changes, when the rules change with it.
+        Feed(twoSubs, "MSSTEREO", "SSSMG MOV", "PSDRC OFF", "PSMULTEQ:OFF");
+        Check("the mode button in force", twoSubs.State.SoundModeGroup == "MOV");
+        Check("nothing is unavailable to begin with", !twoSubs.Refused("PS:MULTEQ"));
+        twoSubs.SetMultEq("AUDYSSEY");
+        Feed(twoSubs, "PSMULTEQ:OFF");
+        Check("a refused setting is remembered", twoSubs.Refused("PS:MULTEQ"));
+        Feed(twoSubs, "MSSTEREO");
+        Check("the same mode again changes nothing", twoSubs.Refused("PS:MULTEQ"));
+        twoSubs.ClearPending();
+        Feed(twoSubs, "MSDOLBY SURROUND");
+        Check("a new sound mode forgets it", !twoSubs.Refused("PS:MULTEQ"));
+        Check("and the surround parameters are asked for again",
+            twoSubs.Parameter("DRC") is null && twoSubs.Pending.Contains("PSDRC ?"));
+        twoSubs.SetMultEq("AUDYSSEY");
+        Feed(twoSubs, "PSMULTEQ:OFF");
+        twoSubs.SetMultEq("AUDYSSEY");
+        Feed(twoSubs, "PSMULTEQ:AUDYSSEY");
+        Check("a setting that takes is available again", !twoSubs.Refused("PS:MULTEQ"));
+        twoSubs.SetMultEq("FLAT");
+        Feed(twoSubs, "PSMULTEQ:AUDYSSEY", "SITV", "SICD");
+        Check("a new input forgets it too", !twoSubs.Refused("PS:MULTEQ"));
+        twoSubs.SetMultEq("FLAT");
+        Feed(twoSubs, "PSMULTEQ:AUDYSSEY");
+        twoSubs.SetSoundMode("DIRECT");
+        Feed(twoSubs, "MSDIRECT");
+        Check("so does a mode chosen in the app", !twoSubs.Refused("PS:MULTEQ"));
+        twoSubs.ClearStatuses();
+        twoSubs.ClearPending();
         Check("dynamic eq", client.State.Audio.DynamicEq == true);
         Check("dynamic volume", client.State.Audio.DynamicVolume == "MED");
         Check("multeq", client.State.Audio.MultEq == "FLAT");

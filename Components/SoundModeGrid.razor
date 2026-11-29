@@ -21,10 +21,28 @@
 
     // The receiver answers with the mode it actually landed on, which is often more
     // specific than what we asked for ("DOLBY DIGITAL+" for "DOLBY DIGITAL").
-    private bool IsActive(string code)
+    private bool IsActive(string code) => code == ActiveCode;
+
+    // A tile that names the mode itself wins. Failing that it is the button that led
+    // here: Movie, when the receiver answered Movie with "DOLBY SURROUND".
+    private string? ActiveCode
     {
-        var current = Client.State.SoundMode;
-        return !string.IsNullOrEmpty(current) &&
-               current.StartsWith(code, StringComparison.OrdinalIgnoreCase);
+        get
+        {
+            var current = Client.State.SoundMode;
+            if (string.IsNullOrEmpty(current)) return null;
+
+            var named = DenonCatalog.SoundModes.FirstOrDefault(m =>
+                current.StartsWith(m.Code, StringComparison.OrdinalIgnoreCase));
+            if (named is not null) return named.Code;
+
+            return Client.State.SoundModeGroup switch
+            {
+                "MOV" => "MOVIE",
+                "MUS" => "MUSIC",
+                "GAM" => "GAME",
+                _ => null,
+            };
+        }
     }
 }

@@ -3,16 +3,16 @@
 @if (Spec.Kind == ParameterKind.Level)
 {
     <div class="level">
-        <span class="level-label" title="@Spec.Note">@Spec.Label</span>
+        <span class="level-label" title="@(Refused ? LevelSlider.UnavailableNote : Spec.Note)">@Spec.Label</span>
         <input class="slider small"
                type="range"
                min="@Spec.Min.ToString(CultureInfo.InvariantCulture)"
                max="@Spec.Max.ToString(CultureInfo.InvariantCulture)"
                step="@Spec.Step.ToString(CultureInfo.InvariantCulture)"
                value="@Numeric.ToString(CultureInfo.InvariantCulture)"
-               disabled="@Disabled"
+               disabled="@(Disabled || Refused)"
                @oninput="OnSlide" />
-        <span class="level-value">@Display</span>
+        <span class="level-value">@(Refused ? "n/a" : Display)</span>
     </div>
 }
 else
@@ -21,6 +21,7 @@ else
                Options="Spec.Options ?? []"
                Current="@Current"
                Disabled="@Disabled"
+               Unavailable="@Refused"
                Selected="value => Client.SetParameter(Spec, value)" />
 }
 
@@ -30,6 +31,7 @@ else
     [Parameter] public bool Disabled { get; set; }
 
     private string? Current => Client.Parameter(Spec.Key);
+    private bool Refused => Client.Refused("PS:" + Spec.Key);
 
     private double Numeric =>
         double.TryParse(Current, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)

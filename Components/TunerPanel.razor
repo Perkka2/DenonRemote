@@ -7,10 +7,12 @@
     </div>
 
     <div class="row-slider">
-        <button class="step" disabled="@Disabled" @onclick="() => Client.StepFrequency(-1)">&minus;</button>
+        <button class="step" disabled="@Disabled" title="Search down for the next station" @onclick="() => Client.StepFrequency(-1)">&minus;</button>
         <span class="tuner-preset">@(Client.State.System.TunerPreset is { } p ? $"Preset {p}" : "Manual")</span>
-        <button class="step" disabled="@Disabled" @onclick="() => Client.StepFrequency(1)">+</button>
+        <button class="step" disabled="@Disabled" title="Search up for the next station" @onclick="() => Client.StepFrequency(1)">+</button>
     </div>
+
+    <p class="muted-text">&minus; and + search for the next station.</p>
 
     <div class="grid">
         @for (var slot = 1; slot <= 8; slot++)

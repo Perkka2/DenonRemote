@@ -1,16 +1,16 @@
 @* One labelled level slider. Protocol levels centre on 50, so 0 dB is 50. *@
 
 <div class="level">
-    <span class="level-label">@Label</span>
+    <span class="level-label" title="@(Unavailable ? UnavailableNote : null)">@Label</span>
     <input class="slider small"
            type="range"
            min="@Min.ToString(CultureInfo.InvariantCulture)"
            max="@Max.ToString(CultureInfo.InvariantCulture)"
            step="@Step.ToString(CultureInfo.InvariantCulture)"
            value="@((Value ?? 50).ToString(CultureInfo.InvariantCulture))"
-           disabled="@Disabled"
+           disabled="@(Disabled || Unavailable)"
            @oninput="OnInput" />
-    <span class="level-value">@Display</span>
+    <span class="level-value" title="@(Unavailable ? UnavailableNote : null)">@(Unavailable ? "n/a" : Display)</span>
 </div>
 
 @code {
@@ -20,6 +20,12 @@
     [Parameter] public double Max { get; set; } = 62;
     [Parameter] public double Step { get; set; } = 0.5;
     [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>The receiver turned this down in its current mode.</summary>
+    [Parameter] public bool Unavailable { get; set; }
+
+    public const string UnavailableNote =
+        "The receiver refused this in its current sound mode or input. Change either, or press Refresh, to try again.";
     [Parameter] public EventCallback<double> ValueChanged { get; set; }
 
     private string Display => Value is null
