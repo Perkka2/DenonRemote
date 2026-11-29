@@ -634,9 +634,23 @@ public sealed class DenonClient : IAsyncDisposable
         var previous = State.SoundMode;
         State.SoundMode = code;
         Touch();
-        SendVerified("MS", "Sound mode", "MS" + code, code, "MS?",
+        SendVerified("MS", "Sound mode", "MS" + code, SoundModeAnswer(code), "MS?",
             () => State.SoundMode = previous);
     }
+
+    /// <summary>
+    /// What the receiver has to answer for a sound mode to count as taken. Movie,
+    /// Music, Game and Auto are buttons rather than modes: the receiver answers with
+    /// whichever mode it picked for the signal ("MSMOVIE" -> "MSDOLBY SURROUND"), so
+    /// any answer will do. Dolby and DTS name a family, and it picks within that.
+    /// </summary>
+    internal static string? SoundModeAnswer(string code) => code.ToUpperInvariant() switch
+    {
+        "MOVIE" or "MUSIC" or "GAME" or "AUTO" => null,
+        "DOLBY DIGITAL" => "DOLBY",
+        "DTS SURROUND" => "DTS",
+        var other => other,
+    };
 
     // Quick Select -----------------------------------------------------
 
@@ -686,7 +700,20 @@ public sealed class DenonClient : IAsyncDisposable
     }
 
     private const string SubwooferAdjustKey = "PS:SWL ADJUST";
+
     public void SetDialog(double value) => SetLevel("PSDIL", value, v => State.Audio.Dialog = v);
+
+    public void SetDialogAdjust(bool on)
+    {
+        var previous = State.Audio.DialogAdjust;
+        State.Audio.DialogAdjust = on;
+        Touch();
+        SendVerified(DialogAdjustKey, "Dialogue level adjust", $"PSDIL {(on ? "ON" : "OFF")}",
+            on ? "ON" : "OFF", "PSDIL ?",
+            () => State.Audio.DialogAdjust = previous);
+    }
+
+    private const string DialogAdjustKey = "PS:DIL ADJUST";
 
     public void SetChannelLevel(string channel, double value)
     {
@@ -741,9 +768,21 @@ public sealed class DenonClient : IAsyncDisposable
         var previous = State.Audio.Restorer;
         State.Audio.Restorer = code;
         Touch();
+        // Two spellings of the same three strengths, and a unit only knows its own.
+        // It ignores the other in silence, so both are sent and either answer counts.
+        if (RestorerAlias(code) is { } alias) Send($"PSRSTR {alias}");
         SendVerified("PS:RSTR", "Restorer", $"PSRSTR {code}", code, "PSRSTR ?",
             () => State.Audio.Restorer = previous);
     }
+
+    /// <summary>MODE1-3 on older and newer units, HI/MED/LOW on those in between
+    /// (an AVR-X4100W). The app speaks MODEn and translates at the edge.</summary>
+    internal static string? RestorerAlias(string code) => code.ToUpperInvariant() switch
+    {
+        "MODE1" => "HI", "MODE2" => "MED", "MODE3" => "LOW",
+        "HI" => "MODE1", "MED" => "MODE2", "LOW" => "MODE3",
+        _ => null,
+    };
 
     // Surround parameters, system, video, tuner ---------------------------
 
@@ -917,7 +956,7 @@ public sealed class DenonClient : IAsyncDisposable
         State.SleepMinutes = minutes;
         Touch();
         SendVerified("SLP", "Sleep timer",
-            minutes is null or <= 0 ? "SLPOFF" : $"SLP {Math.Clamp(minutes.Value, 1, 120):000}",
+            minutes is null or <= 0 ? "SLPOFF" : $"SLP{Math.Clamp(minutes.Value, 1, 120):000}",
             minutes is null or <= 0 ? "OFF" : $"{Math.Clamp(minutes.Value, 1, 120):000}",
             "SLP?",
             () => State.SleepMinutes = previous);
@@ -1325,6 +1364,10 @@ public sealed class DenonClient : IAsyncDisposable
             State.System.MonitorOut = Settle("VSMONI", line[6..]);
         else if (line.StartsWith("VSAUDIO ", StringComparison.Ordinal))
             State.System.HdmiAudio = Settle("VSAUDIO", line[8..]);
+        else if (line == "SVON")
+            // Some units answer in two lines, "SVON" and then the source ("SVDVD").
+            // The first is a switch, not the answer, and says there is no SVSOURCE.
+            State.System.VideoSelectSwitch = true;
         else if (line.StartsWith("SV", StringComparison.Ordinal))
             State.System.VideoSelect = Settle("SV", line[2..]);
         else if (line.StartsWith("TFAN", StringComparison.Ordinal))
@@ -1415,12 +1458,23 @@ public sealed class DenonClient : IAsyncDisposable
         // PSSWL carries two things on some units: the level, and a switch that decides
         // whether the level counts ("PSSWL OFF", "PSSWL 50", "PSSWL2 50" to one query).
         // The switch must not be taken for the answer to a level that was just set.
-        if (key == "SWL" && value is "ON" or "OFF")
+        // PSDIL does the same ("PSDIL OFF", "PSDIL 50").
+        if (key is "SWL" or "DIL" && value is "ON" or "OFF")
         {
-            Confirm(SubwooferAdjustKey, value);
-            State.Audio.SubwooferAdjust = value == "ON";
+            if (key == "SWL")
+            {
+                Confirm(SubwooferAdjustKey, value);
+                State.Audio.SubwooferAdjust = value == "ON";
+            }
+            else
+            {
+                Confirm(DialogAdjustKey, value);
+                State.Audio.DialogAdjust = value == "ON";
+            }
             return true;
         }
+
+        if (key == "RSTR" && value is "HI" or "MED" or "LOW") value = RestorerAlias(value)!;
 
         // Anything the receiver answers is a setting that applies to it right now,
         // so the UI can show exactly the parameters this unit supports in this mode.

@@ -866,6 +866,50 @@ public static class SelfTest
         Feed(twoSubs, "PSSWL ON", "PSSWL 48", "PSSWL2 525");
         Check("a level is confirmed by the level, not the switch",
             twoSubs.Statuses.All(s => s.Outcome == CommandOutcome.Confirmed));
+
+        // The dialogue level has the same switch in front of it on that unit.
+        Check("no dialogue switch unless the receiver mentions one", client.State.Audio.DialogAdjust is null);
+        Feed(twoSubs, "PSDIL OFF", "PSDIL 50");
+        Check("dialogue level switch", twoSubs.State.Audio.DialogAdjust == false);
+        Check("dialogue level beside the switch", twoSubs.State.Audio.Dialog == 50);
+        Check("dialogue switch command",
+            Sent(twoSubs, () => twoSubs.SetDialogAdjust(true)) == "PSDIL ON");
+        Feed(twoSubs, "PSDIL OFF", "PSDIL 50");
+        Check("a refused dialogue switch is reported and put back",
+            twoSubs.LastFailure?.Label == "Dialogue level adjust" && twoSubs.State.Audio.DialogAdjust == false);
+        twoSubs.ClearStatuses();
+
+        // Movie is a button, not a mode: the receiver answers with what it picked.
+        twoSubs.SetSoundMode("MOVIE");
+        Feed(twoSubs, "MSDOLBY SURROUND");
+        Check("the receiver's pick for Movie counts as taken",
+            twoSubs.LastFailure is null && twoSubs.State.SoundMode == "DOLBY SURROUND");
+        twoSubs.SetSoundMode("DOLBY DIGITAL");
+        Feed(twoSubs, "MSDOLBY SURROUND");
+        Check("Dolby takes any Dolby mode", twoSubs.LastFailure is null);
+        twoSubs.SetSoundMode("DTS SURROUND");
+        Feed(twoSubs, "MSDOLBY SURROUND");
+        Check("DTS answered with Dolby is still a refusal", twoSubs.LastFailure?.Label == "Sound mode");
+        twoSubs.SetSoundMode("STEREO");
+        Feed(twoSubs, "MSDOLBY SURROUND");
+        Check("a named mode must come back as itself", twoSubs.LastFailure?.Label == "Sound mode");
+        twoSubs.ClearStatuses();
+
+        // That unit spells the restorer's strengths HI/MED/LOW, and answers video
+        // select with a switch line before the source.
+        twoSubs.ClearPending();
+        twoSubs.SetRestorer("MODE3");
+        Check("restorer is sent in both spellings",
+            twoSubs.Pending.Contains("PSRSTR LOW") && twoSubs.Pending.Contains("PSRSTR MODE3"));
+        Feed(twoSubs, "PSRSTR LOW");
+        Check("and either answer confirms it",
+            twoSubs.LastFailure is null && twoSubs.State.Audio.Restorer == "MODE3");
+        twoSubs.SetVideoSelect("DVD");
+        Feed(twoSubs, "SVON", "SVDVD");
+        Check("video select is confirmed by the source, not the switch",
+            twoSubs.LastFailure is null && twoSubs.State.System.VideoSelect == "DVD");
+        Check("the switch is remembered", twoSubs.State.System.VideoSelectSwitch);
+        twoSubs.ClearStatuses();
         Check("dynamic eq", client.State.Audio.DynamicEq == true);
         Check("dynamic volume", client.State.Audio.DynamicVolume == "MED");
         Check("multeq", client.State.Audio.MultEq == "FLAT");
@@ -930,7 +974,7 @@ public static class SelfTest
             Sent(client, () => client.SetZoneVolume(1, 90)) == "MV70");
 
         Check("sleep encodes three digits",
-            Sent(client, () => client.SetSleep(30)) == "SLP 030");
+            Sent(client, () => client.SetSleep(30)) == "SLP030");
         Check("sleep off",
             Sent(client, () => client.SetSleep(null)) == "SLPOFF");
 

@@ -28,6 +28,9 @@ public sealed class AudioState
     public bool? SubwooferAdjust { get; set; }
     public double? Dialog { get; set; }
 
+    /// <summary>"Dialogue Level Adjust", the same kind of switch in front of the level above.</summary>
+    public bool? DialogAdjust { get; set; }
+
     public bool? DynamicEq { get; set; }
     /// <summary>OFF / LIT / MED / HEV (older firmware answers DAY / EVE / NGT).</summary>
     public string? DynamicVolume { get; set; }

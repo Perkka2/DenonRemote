@@ -17,6 +17,10 @@ public sealed class SystemState
     /// <summary>SOURCE / OFF / an input code - video source override.</summary>
     public string? VideoSelect { get; set; }
 
+    /// <summary>True on units where video select is on or off ("SVON") rather than
+    /// handed back to the source ("SVSOURCE").</summary>
+    public bool VideoSelectSwitch { get; set; }
+
     /// <summary>Tuned frequency in MHz (FM) or kHz (AM).</summary>
     public double? TunerFrequency { get; set; }
     public int? TunerPreset { get; set; }

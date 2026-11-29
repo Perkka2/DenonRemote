@@ -44,9 +44,23 @@
         <LevelSlider Label="Subwoofer 2" Value="Audio.Subwoofer2"
                      Disabled="@(Disabled || SubwooferLocked)" ValueChanged="Client.SetSubwoofer2" />
     }
+    @if (Audio.DialogAdjust is not null)
+    {
+        <div class="toggle-row">
+            <button class="pill @(Audio.DialogAdjust == true ? "active" : "")"
+                    disabled="@Disabled"
+                    @onclick="() => Client.SetDialogAdjust(Audio.DialogAdjust != true)">
+                Dialogue level adjust @(Audio.DialogAdjust == true ? "on" : "off")
+            </button>
+            @if (DialogLocked)
+            {
+                <span class="hint">Switch it on to set the level</span>
+            }
+        </div>
+    }
     @if (Audio.Dialog is not null)
     {
-        <LevelSlider Label="Dialogue" Value="Audio.Dialog" Disabled="@Disabled"
+        <LevelSlider Label="Dialogue" Value="Audio.Dialog" Disabled="@(Disabled || DialogLocked)"
                      ValueChanged="Client.SetDialog" />
     }
 </section>
@@ -92,6 +106,7 @@
     private bool Disabled => !Client.State.Online || Client.State.Main.Power != true;
 
     private bool SubwooferLocked => Audio.SubwooferAdjust == false;
+    private bool DialogLocked => Audio.DialogAdjust == false;
 
     // A unit that can drive two reports a second level even with one connected, so
     // where the channel list is known it gets the last word.

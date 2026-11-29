@@ -33,7 +33,13 @@
     private SystemState System => Client.State.System;
     private bool Disabled => !Client.State.Online;
 
-    private OptionValue[] VideoSources =>
+    // Off means "follow the input" on a unit with the on/off switch; the others say
+    // so with SOURCE and use OFF for no picture at all.
+    private OptionValue[] VideoSources => System.VideoSelectSwitch
+        ? [new("OFF", "Off"), .. Client.Profile.Sources.Select(s => new OptionValue(s.Code, s.Label))]
+        : AllVideoSources;
+
+    private OptionValue[] AllVideoSources =>
     [
         new("SOURCE", "Source"),
         new("OFF", "Off"),
