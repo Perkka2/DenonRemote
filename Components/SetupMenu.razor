@@ -1,29 +1,12 @@
 @* The way into a receiver's setup screens, shared by both generations' browsers.
 
-   A search box, then the receiver's own menu tree beside the screen that is open.
-   On a phone the two take turns: the menu, then the screen with a way back.
+   The receiver's own menu tree as a sidebar, and beside it a search box over the
+   screen that is open. The sidebar hangs in the margin, so the screen keeps the
+   width and the left edge of every other tab. On a phone, or a narrow window, the
+   two take turns: search and menu, then the screen with a way back.
    The sections start closed - there are up to ninety screens in eight of them, and
    a closed list is one you can take in. *@
 @implements IDisposable
-
-<section class="panel tight setup-find">
-    <input class="text" type="search" placeholder="Find a setting — crossover, HDMI, eco…"
-           @bind="query" @bind:event="oninput" />
-    <div class="setup-find-foot">
-        <label class="setup-check">
-            <input type="checkbox" @bind="showUnavailable" />
-            Show screens this receiver doesn't have
-        </label>
-        @if (Listing)
-        {
-            <span class="hint">Reading the receiver's menus…</span>
-        }
-        else if (Index.Filling)
-        {
-            <span class="hint">Reading settings for search: @Index.Known of @Items.Count</span>
-        }
-    </div>
-</section>
 
 <div class="setup-split @(atScreen && Selected is not null ? "at-screen" : "at-menu")">
     <nav class="panel tight setup-menu">
@@ -85,21 +68,42 @@
         }
     </nav>
 
-    <div class="setup-screen">
-        @if (Selected is null)
-        {
-            <section class="panel tight setup-empty">
-                <p class="muted-text">
-                    Open a section and pick a screen, or search for a setting by name.
-                    Everything is read straight from the receiver, in its own words.
-                </p>
-            </section>
-        }
-        else
-        {
-            <button class="ghost setup-back" @onclick="() => atScreen = false">&larr; @(Searching ? "Results" : "Menu")</button>
-            @ChildContent
-        }
+    <div class="setup-main">
+        <section class="panel tight setup-find">
+            <input class="text" type="search" placeholder="Find a setting — crossover, HDMI, eco…"
+                   @bind="query" @bind:event="oninput" />
+            <div class="setup-find-foot">
+                <label class="setup-check">
+                    <input type="checkbox" @bind="showUnavailable" />
+                    Show screens this receiver doesn't have
+                </label>
+                @if (Listing)
+                {
+                    <span class="hint">Reading the receiver's menus…</span>
+                }
+                else if (Index.Filling)
+                {
+                    <span class="hint">Reading settings for search: @Index.Known of @Items.Count</span>
+                }
+            </div>
+        </section>
+
+        <div class="setup-screen">
+            @if (Selected is null)
+            {
+                <section class="panel tight setup-empty">
+                    <p class="muted-text">
+                        Open a section and pick a screen, or search for a setting by name.
+                        Everything is read straight from the receiver, in its own words.
+                    </p>
+                </section>
+            }
+            else
+            {
+                <button class="ghost setup-back" @onclick="() => atScreen = false">&larr; @(Searching ? "Results" : "Menu")</button>
+                @ChildContent
+            }
+        </div>
     </div>
 </div>
 
