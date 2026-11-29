@@ -98,7 +98,7 @@
             }
             else
             {
-                @foreach (var row in rows)
+                @foreach (var row in rows.Where(r => r.Name != HeadingColumn && (showInternal || !SetupWords.IsInternal(r))))
                 {
                     var current = row;
                     var choices = Choices(current);
@@ -114,7 +114,7 @@
                                 }
                             </select>
                         }
-                        else if (current.IsNumeric && !current.Locked)
+                        else if (current.IsNumeric && !current.Locked && !Worded(current))
                         {
                             @* Distances and level trims are numbers the receiver states
                                rather than lists it offers; as read-only facts they looked
@@ -136,6 +136,13 @@
                         }
                     </div>
                 }
+            }
+
+            @if (Columns.Count <= 1 && rows.Count(SetupWords.IsInternal) is > 0 and var hidden)
+            {
+                <button class="inline setup-internal" @onclick="() => showInternal = !showInternal">
+                    @(showInternal ? "Hide" : "Show") @hidden internal value@(hidden == 1 ? "" : "s")
+                </button>
             }
 
             @if (!string.IsNullOrEmpty(message))
@@ -187,6 +194,9 @@
         string.Join("/", [.. row.Path, row.Name]) + "#" + (row.Index ?? "");
 
     private ConfigGroup? open;
+
+    /// <summary>Whether the receiver's bookkeeping values are listed with the settings.</summary>
+    private bool showInternal;
     private IReadOnlyList<ConfigRow> rows = [];
     private string? root;
     private bool loading;
@@ -227,8 +237,8 @@
         _ = Index.FillAsync(items, async item =>
         {
             var group = (ConfigGroup)item.Key;
-            var (read, _) = await Client.ReadConfigAsync(group);
-            return Facts(group, read);
+            var (read, top) = await Client.ReadConfigAsync(group);
+            return Facts(group, SetupWords.Meaningful(group, read, top));
         }, leaving.Token);
     }
 
@@ -270,16 +280,13 @@
             // The summary block that repeats a table's columns: the table has them.
             if (table && row.Index is null && names.Contains(row.Name)) continue;
 
-            var label = cell
-                ? $"{RowName(row.Index!)} · {ColumnHeading(row.Name)}"
-                : AjaxLabels.Label(group.Section, group.Type, row.Name, row.Index, row.Label);
+            if (SetupWords.IsInternal(row)) continue;
 
-            var value = row.Value.Length == 0 ? "—"
-                : AjaxLabels.Choices(group.Section, group.Type, row.Name, row.Index).FirstOrDefault(c => c.Key == row.Value).Value
-                  ?? row.Options.FirstOrDefault(o => o.Code == row.Value)?.Text
-                  ?? AjaxLabels.Value(group.Section, group.Type, row.Name, row.Value, row.Index);
+            var label = cell ? $"{RowName(row.Index!)} · {ColumnHeading(row.Name)}"
+                : heading is not null && row.Index is not null ? RowName(row.Index)
+                : SetupWords.Label(group, row);
 
-            facts.Add(new SetupFact(label, value));
+            facts.Add(new SetupFact(label, SetupWords.Display(group, row)));
         }
 
         return facts;
@@ -390,9 +397,11 @@
 
     // ---------------------------------------------------------------- labels
 
-    private string Label(ConfigRow row) => open is null
-        ? row.Label
-        : AjaxLabels.Label(open.Section, open.Type, row.Name, row.Index, row.Label);
+    /// <summary>A row of a named thing - one input of several - is called what the thing is.</summary>
+    private string Label(ConfigRow row) =>
+        open is null ? row.Label
+        : row.Index is not null && HeadingColumn is not null ? RowName(row.Index)
+        : SetupWords.Label(open, row);
 
     /// <summary>How to name a setting in a sentence. In a table it takes both axes.</summary>
     private string Describe(ConfigRow row) =>
@@ -400,57 +409,12 @@
             ? $"{ColumnHeading(row.Name)} for {RowName(row.Index)}"
             : Label(row);
 
-    private string Display(ConfigRow row)
-    {
-        if (row.Value.Length == 0) return "—";
+    private string Display(ConfigRow row) => open is null ? row.Value : SetupWords.Display(open, row);
 
-        var published = Choices(row).FirstOrDefault(o => o.Code == row.Value);
-        if (published is not null) return published.Text;
+    /// <summary>A code that has a word is not a quantity, and gets no box to type a number into.</summary>
+    private bool Worded(ConfigRow row) => Display(row) != row.Value;
 
-        return open is null ? row.Value : AjaxLabels.Value(open.Section, open.Type, row.Name, row.Value, row.Index);
-    }
-
-    /// <summary>
-    /// What this row may be set to. The receiver's own list of codes wins; the harvested
-    /// table supplies the words for them, per row where rows differ.
-    /// </summary>
-    private IReadOnlyList<ConfigChoice> Choices(ConfigRow row) => WithCurrent(row, Offered(row));
-
-    /// <summary>
-    /// A dropdown must be able to show where the receiver actually is. Some rows sit on
-    /// a code the receiver leaves off its own list - TV Audio's HDMI input is one - and
-    /// a select whose value matches no option renders blank, which reads as broken.
-    /// </summary>
-    private IReadOnlyList<ConfigChoice> WithCurrent(ConfigRow row, IReadOnlyList<ConfigChoice> choices)
-    {
-        if (choices.Count == 0 || row.Value.Length == 0) return choices;
-        if (choices.Any(c => c.Code == row.Value)) return choices;
-
-        var word = open is null
-            ? row.Value
-            : AjaxLabels.Value(open.Section, open.Type, row.Name, row.Value, row.Index);
-
-        return choices.Prepend(new ConfigChoice(row.Value, word)).ToList();
-    }
-
-    private IReadOnlyList<ConfigChoice> Offered(ConfigRow row)
-    {
-        if (open is null) return row.Options;
-
-        var known = AjaxLabels.Choices(open.Section, open.Type, row.Name, row.Index);
-        if (row.Options.Count > 0)
-        {
-            if (known.Count == 0) return row.Options;
-
-            // Codes from the document, words from the table.
-            var words = known.ToDictionary(k => k.Key, k => k.Value);
-            return row.Options
-                .Select(o => new ConfigChoice(o.Code, words.TryGetValue(o.Code, out var text) ? text : o.Text))
-                .ToList();
-        }
-
-        return known.Select(c => new ConfigChoice(c.Key, c.Value)).ToList();
-    }
+    private IReadOnlyList<ConfigChoice> Choices(ConfigRow row) => open is null ? row.Options : SetupWords.Choices(open, row);
 
     // ---------------------------------------------------------------- actions
 
@@ -463,6 +427,7 @@
         try
         {
             (rows, root) = await Client.ReadConfigAsync(group);
+            rows = SetupWords.Meaningful(group, rows, root);
             reads++;
             Index.Set(group, Facts(group, rows));
         }
@@ -505,6 +470,7 @@
         // Read it back rather than trust the write: a setting the receiver won't take
         // simply comes back unchanged, and saying so beats pretending.
         (rows, root) = await Client.ReadConfigAsync(open);
+        rows = SetupWords.Meaningful(open, rows, root);
         Index.Set(open, Facts(open, rows));
         // The read may put a dropdown back to what it was. Blazor won't touch a <select>
         // whose bound value it thinks is unchanged, so the control would sit there

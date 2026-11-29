@@ -107,6 +107,14 @@ public sealed class AjaxConfigClient(HttpProbe probe, ILogger<AjaxConfigClient> 
         var root = document.Root;
         if (root is null) return [];
 
+        // A screen with one setting answers with nothing but that: <Restorer>1</Restorer>.
+        // Read-only, since how the receiver wants such a value written back is not known.
+        if (!root.HasElements)
+        {
+            var only = root.Value.Trim();
+            return only.Length == 0 ? [] : [new ConfigRow(root.Name.LocalName, root.Name.LocalName, only, [], null, Locked: true)];
+        }
+
         var shared = root.Elements()
             .FirstOrDefault(e => e.Name.LocalName is "SelectableValue")
             ?.Descendants().Where(e => e.Name.LocalName is "Item" or "Value")

@@ -685,3 +685,5 @@ select.text { appearance: none; }
     .setup-item { padding: 12px 10px 12px 26px; }
     .setup-back { display: inline-block; }
 }
+
+.setup-internal { align-self: flex-start; color: var(--dim); font-size: 12px; }

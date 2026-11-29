@@ -35,6 +35,9 @@ public sealed class StartupOptions
     /// <summary>Parse a captured setup UI and print the menu it describes.</summary>
     public string? ReadUi { get; private init; }
 
+    /// <summary>Print saved setup documents as the Setup tab would word them, and exit.</summary>
+    public string? ReadSetup { get; private init; }
+
     /// <summary>
     /// Anything on the command line that wasn't understood. A mistyped flag used to
     /// fall through the switch and silently start the web app instead - which looks
@@ -71,6 +74,7 @@ public sealed class StartupOptions
         string? readPages = null;
         string? showPost = null;
         string? readUi = null;
+        string? readSetup = null;
         var unknown = new List<string>();
 
         for (var i = 0; i < args.Length; i++)
@@ -116,6 +120,9 @@ public sealed class StartupOptions
                     i++;
                     break;
 
+                case "--read-setup" when i + 1 < args.Length:
+                    readSetup = args[++i];
+                    break;
                 case "--read-ui" when i + 1 < args.Length:
                     readUi = args[i + 1];
                     i++;
@@ -147,6 +154,7 @@ public sealed class StartupOptions
             ReadPages = readPages,
             ShowPost = showPost,
             ReadUi = readUi,
+            ReadSetup = readSetup,
             Unknown = unknown,
         };
     }
@@ -164,6 +172,7 @@ public sealed class StartupOptions
     --read-pages <dir> parse captured setup pages in <dir> and print them
     --show-post <file> print the form fields that page would post
     --read-ui <dir>    parse a captured setup UI and print the menu it describes
+    --read-setup <dir> word saved setup documents (<section>-<type>.xml) as the Setup tab would
 
 """;
 

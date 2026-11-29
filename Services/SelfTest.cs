@@ -1658,6 +1658,65 @@ public static class SelfTest
         ]);
         Check("a table cell is indexed under its row and its column",
             table.Count == 4 && table.Contains(new SetupFact("Game · Hdmi", "HDMI 4")));
+
+        // Words for a setup row: the table's where it has them, the tag read aloud where not.
+        var hdmiSetup = new ConfigGroup("video", 3, "HDMI setup");
+        ConfigRow Row(string name, string value, string? label = null, string[]? parents = null, string? index = null) =>
+            new(name, label ?? name, value, [], index, false, Parents: parents);
+
+        Check("a tag reads as the phrase it abbreviates",
+            SetupWords.Spaced("HDMIAudioOut") == "HDMI Audio Out" && SetupWords.Spaced("Eq63Hz") == "Eq 63 Hz"
+            && SetupWords.Spaced("TvDelay") == "Tv Delay");
+        Check("a generic leaf takes its group's name",
+            SetupWords.Readable("PassThroughSource · Source", "HDMI setup") == "Pass Through Source");
+        Check("a bare Value is called what the screen is", SetupWords.Readable("Value", "AirPlay") == "AirPlay");
+        Check("a path keeps its groups", SetupWords.Readable("Audio · SoundMode", "Information") == "Audio · Sound Mode");
+        Check("a code the UI's constants explain is shown in words",
+            SetupWords.Display(hdmiSetup, Row("RCSelect", "1")) == "Power On + Source"
+            && SetupWords.Label(hdmiSetup, Row("RCSelect", "1")) == "RC Source Select");
+        Check("a code nobody has words for stays a code",
+            SetupWords.Display(hdmiSetup, Row("SomethingNew", "7")) == "7"
+            && SetupWords.Label(hdmiSetup, Row("SomethingNew", "7", "SomethingNew")) == "Something New");
+        Check("words read from the UI's code are not offered as choices",
+            SetupWords.Display(hdmiSetup, Row("ARC", "1")) == "On" && SetupWords.Choices(hdmiSetup, Row("ARC", "1")).Count == 0);
+        Check("a setting the receiver grades as changeable is",
+            SetupWords.Choices(new ConfigGroup("audio", 9, "Audyssey"), Row("DynamicVolume", "4")).Select(c => c.Text)
+                .SequenceEqual(["Heavy", "Medium", "Light", "Off"]));
+        var graphicEq = new ConfigGroup("audio", 10, "Graphic EQ");
+        Check("an Enable is its group's, not the screen's",
+            SetupWords.Label(graphicEq, Row("Enable", "2", "Headphone · Enable", ["Headphone"])) == "Headphone EQ"
+            && SetupWords.Label(graphicEq, Row("Enable", "1", "Enable")) == "Graphic EQ");
+        Check("the UI's bookkeeping is not a setting",
+            SetupWords.IsInternal(Row("MaxNumber", "1", parents: ["SubwooferType"]))
+            && SetupWords.IsInternal(Row("CharacterMax", "12"))
+            && SetupWords.IsInternal(Row("Auto", "1", parents: ["List"]))
+            && !SetupWords.IsInternal(Row("Speaker", "266", parents: ["List"], index: "0"))
+            && !SetupWords.IsInternal(Row("DynamicEQ", "2")));
+        var hidden = SetupBrowser.Facts(new ConfigGroup("inputs", 4, "Hidden sources"),
+        [
+            Row("Hide", "4", "Source 1 · Hide", index: "1"), Row("Name", "CBL/SAT", "Source 1 · Name", index: "1"),
+            Row("Hide", "1", "Source 2 · Hide", index: "2"), Row("Name", "DVD", "Source 2 · Name", index: "2"),
+        ]);
+        var restorer = AjaxConfigClient.Flatten(XDocument.Parse("<Restorer>1</Restorer>"));
+        var restorerScreen = new ConfigGroup("audio", 5, "Restorer");
+        Check("a screen that is one bare value is read, and read-only",
+            restorer.Single() is { Name: "Restorer", Value: "1", Locked: true }
+            && SetupWords.Display(restorerScreen, restorer[0]) == "Off"
+            && SetupWords.Meaningful(restorerScreen, restorer, "Restorer").Count == 1);
+        var scaler = AjaxConfigClient.Flatten(XDocument.Parse("<HDMIScaler>1</HDMIScaler>"));
+        Check("a lone code with no words is a screen the unit lacks",
+            SetupWords.Meaningful(new ConfigGroup("video", 13, "HDMI Scaler"), scaler, "HDMIScaler").Count == 0);
+        Check("an empty answer is still nothing", AjaxConfigClient.Flatten(XDocument.Parse("<Restorer></Restorer>")).Count == 0);
+
+        var hideScreen = new ConfigGroup("inputs", 4, "Hidden sources");
+        var inUse = Row("Hide", "4", "Source 1 · Hide", index: "1");
+        Check("a state the receiver reports has a word but is not a choice",
+            SetupWords.Display(hideScreen, inUse) == "Show (in use)"
+            && SetupWords.Choices(hideScreen, inUse).Select(c => c.Text).SequenceEqual(["Show (in use)", "Show", "Hide"])
+            && SetupWords.Choices(hideScreen, Row("Hide", "1", index: "2")).Select(c => c.Text).SequenceEqual(["Show", "Hide"]));
+
+        Check("a row of a named thing is indexed under the thing's name",
+            hidden.SequenceEqual([new SetupFact("CBL/SAT", "Show (in use)"), new SetupFact("DVD", "Show")]));
     }
 
     private static void DataFolder()

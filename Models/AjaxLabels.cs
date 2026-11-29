@@ -19,6 +19,42 @@ public static class AjaxLabels
     /// <summary>Label and value meanings, keyed section/type/tag and section/type/tag/index.</summary>
     public static readonly Dictionary<string, FieldLabels> Fields = new(StringComparer.OrdinalIgnoreCase)
     {
+        // Read out of the setup UI's own code rather than off its screens: the label it
+        // puts beside each control and the constants it compares the codes against
+        // (RESTORER_LOW:"2", PICTURE_MODE_MOVIE:"3"). An empty label means the
+        // screen's own name is the right one.
+        ["audio/5/Restorer"] = new("Restorer", new Dictionary<string, string> { ["1"] = "Off", ["2"] = "Low", ["3"] = "Medium", ["4"] = "High" }),
+        ["audio/9/DynamicEQ"] = new("Dynamic EQ", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["audio/9/DynamicVolume"] = new("Dynamic Volume", new Dictionary<string, string> { ["1"] = "Heavy", ["2"] = "Medium", ["3"] = "Light", ["4"] = "Off" }),
+        ["audio/9/ReferenceLevelOffset"] = new("Reference Level Offset", new Dictionary<string, string>()),
+        ["audio/9/AudysseyLFC"] = new("Audyssey LFC", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["audio/10/Headphone"] = new("Headphone EQ", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["audio/10/Enable"] = new("Graphic EQ", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["audio/10/SpeakerSelection"] = new("Speaker Selection", new Dictionary<string, string> { ["1"] = "All", ["2"] = "Each", ["3"] = "Left/Right" }),
+        ["video/2/PictureMode"] = new("Picture Mode", new Dictionary<string, string> { ["1"] = "Off", ["2"] = "Standard", ["3"] = "Movie", ["4"] = "Vivid", ["5"] = "Streaming", ["6"] = "Custom", ["7"] = "ISF Day", ["8"] = "ISF Night" }),
+        ["video/3/HDMIAudioOut"] = new("HDMI Audio Out", new Dictionary<string, string> { ["1"] = "AVR", ["2"] = "TV" }),
+        ["video/3/HDMIPassThrough"] = new("HDMI Pass Through", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["video/3/RCSelect"] = new("RC Source Select", new Dictionary<string, string> { ["1"] = "Power On + Source", ["2"] = "Source Select Only" }),
+        ["video/3/ARC"] = new("ARC", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["inputs/4/Hide"] = new("Hide", new Dictionary<string, string> { ["1"] = "Show", ["2"] = "Hide" }),
+        ["network/2/Connection"] = new("Connection", new Dictionary<string, string> { ["1"] = "None", ["2"] = "Connecting", ["3"] = "Wired (Ethernet)", ["4"] = "Wireless (Wi-Fi)" }),
+        ["network/7/Connection"] = new("Connection", new Dictionary<string, string> { ["1"] = "None", ["2"] = "Connecting", ["3"] = "Wired (Ethernet)", ["4"] = "Wireless (Wi-Fi)" }),
+        ["network/2/DHCP"] = new("DHCP", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["network/4/DHCP"] = new("DHCP", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["network/5/Control"] = new("Network Control", new Dictionary<string, string> { ["1"] = "Always On", ["2"] = "Off In Standby" }),
+        ["network/9/Value"] = new("", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["network/10/Value"] = new("", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["network/11/Value"] = new("", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["network/12/Value"] = new("", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["network/13/Value"] = new("", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
+        ["general/4/Scale"] = new("Scale", new Dictionary<string, string> { ["1"] = "0-98", ["2"] = "-79.5dB - 18.0dB" }),
+        ["general/14/Send"] = new("Send Usage Data", new Dictionary<string, string>()),
+        ["general/17/MainZone"] = new("Main zone", new Dictionary<string, string> { ["3"] = "60 min", ["2"] = "30 min", ["1"] = "15 min", ["4"] = "Off" }),
+        ["general/17/Zone2"] = new("Zone 2", new Dictionary<string, string> { ["3"] = "8 hours", ["2"] = "4 hours", ["1"] = "2 hours", ["4"] = "Off" }),
+        ["speakers/7/SubwooferMode"] = new("Subwoofer Mode", new Dictionary<string, string> { ["1"] = "LFE", ["2"] = "LFE+Main" }),
+        ["speakers/10/Value"] = new("Subwoofer", new Dictionary<string, string> { ["4"] = "Yes", ["5"] = "No" }),
+        ["speakers/10/LPF"] = new("Low Pass Filter", new Dictionary<string, string>()),
+
         ["audio/4/Subwoofer"] = new("Subwoofer", new Dictionary<string, string> { ["0"] = "Off", ["1"] = "On" }),
         ["audio/6/Adjust"] = new("Adjust", new Dictionary<string, string>()),
         ["audio/6/AutoLipSync"] = new("Auto Lip Sync", new Dictionary<string, string> { ["1"] = "On", ["2"] = "Off" }),
@@ -228,12 +264,39 @@ public static class AjaxLabels
             && field.Label.Length > 0 ? field.Label : null;
     }
 
+    /// <summary>
+    /// Codes the receiver reports but will not take: an input a zone is playing cannot
+    /// be hidden, and Hide Sources says so with a 3 or a 4 where a free one has 1.
+    /// They need words, and must not turn up among the choices.
+    /// </summary>
+    public static readonly Dictionary<string, string> Reported = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["inputs/4/Hide/3"] = "Show (in use)",
+        ["inputs/4/Hide/4"] = "Show (in use)",
+    };
+
     /// <summary>What a code means, or the code itself when the table doesn't know.</summary>
     public static string Value(string section, int type, string tag, string value, string? index = null) =>
-        For(section, type, tag, index)?.Values.TryGetValue(value, out var text) == true ? text : value;
+        For(section, type, tag, index)?.Values.TryGetValue(value, out var text) == true ? text
+        : Reported.TryGetValue($"{section}/{type}/{tag}/{value}", out var state) ? state
+        : value;
+
+    /// <summary>
+    /// Settings whose codes can be read here but are not offered as choices. Their
+    /// words came out of the UI's code, not from watching the receiver take a write,
+    /// and several are reports rather than settings - which network it is on, whether
+    /// an input is in use. Until a write has been seen to work they read, and no more.
+    /// </summary>
+    public static readonly HashSet<string> WordsOnly = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "audio/5/Restorer", "audio/10/Headphone", "audio/10/Enable", "video/2/PictureMode",
+        "video/3/HDMIAudioOut", "video/3/HDMIPassThrough", "video/3/ARC",
+        "network/2/Connection", "network/7/Connection", "network/2/DHCP", "network/4/DHCP",
+        "network/5/Control", "general/4/Scale", "speakers/7/SubwooferMode",
+    };
 
     /// <summary>The choices for a row, empty when it isn't an enumeration we know.</summary>
     public static IReadOnlyList<KeyValuePair<string, string>> Choices(
         string section, int type, string tag, string? index = null) =>
-        For(section, type, tag, index)?.Values.ToList() ?? [];
+        WordsOnly.Contains($"{section}/{type}/{tag}") ? [] : For(section, type, tag, index)?.Values.ToList() ?? [];
 }

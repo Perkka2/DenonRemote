@@ -1,3 +1,4 @@
+using DenonRemote.Models;
 using System.Diagnostics;
 using DenonRemote.Services;
 
@@ -48,6 +49,44 @@ if (options.ShowPost is { } postFile)
 {
     foreach (var field in AspSetupClient.Fields(await File.ReadAllTextAsync(postFile)))
         Console.WriteLine($"{field.Key}={field.Value}");
+    return 0;
+}
+
+if (options.ReadSetup is { } setupDir)
+{
+    // Saved answers to /ajax/<section>/get_config?type=<n>, one file each. Every row
+    // as the Setup tab would word it; '#' marks a value still shown as a bare code
+    // and '~' a label that is the tag read aloud rather than a name from the table.
+    var codes = 0;
+    foreach (var file in Directory.GetFiles(setupDir, "*-*.xml").OrderBy(f => f, StringComparer.Ordinal))
+    {
+        var name = Path.GetFileNameWithoutExtension(file).Split('-');
+        if (name.Length != 2 || !int.TryParse(name[1], out var type)) continue;
+
+        System.Xml.Linq.XDocument document;
+        try { document = System.Xml.Linq.XDocument.Parse(await File.ReadAllTextAsync(file)); }
+        catch (System.Xml.XmlException) { Console.WriteLine($"=== {name[0]}/{type}  not well-formed XML, skipped\n"); continue; }
+        if (document.Root!.Name.LocalName == "listSetupMenu") continue;   // the menu, not a screen
+        var group = AjaxCatalog.Groups.FirstOrDefault(g => g.Section == name[0] && g.Type == type)
+                    ?? new ConfigGroup(name[0], type, SetupWords.Spaced(document.Root!.Name.LocalName));
+        var rows = AjaxConfigClient.Flatten(document);
+        if (rows.Count == 0) continue;
+
+        Console.WriteLine($"=== {name[0]}/{type}  {group.Label}  <{document.Root!.Name.LocalName}>");
+        foreach (var row in rows)
+        {
+            var shown = SetupWords.Display(group, row);
+            var code = row.Value.Length > 0 && shown == row.Value && row.Value.All(c => char.IsDigit(c) || c == '-');
+            if (code && !SetupWords.IsInternal(row)) codes++;
+            var mark = SetupWords.IsInternal(row) ? "(internal)" : (code ? "#" : " ") + (SetupWords.IsNamed(group, row) ? " " : "~");
+            var choices = SetupWords.Choices(group, row);
+            Console.WriteLine($"  {mark,-10} {SetupWords.Label(group, row) + (row.Index is null ? "" : $" [{row.Index}]"),-42} {shown,-22}" +
+                              (choices.Count > 0 ? "  {" + string.Join(", ", choices.Take(8).Select(c => c.Text)) + (choices.Count > 8 ? ", …" : "") + "}" : "") +
+                              (row.Locked ? "  locked" : ""));
+        }
+        Console.WriteLine();
+    }
+    Console.WriteLine($"  {codes} values still shown as bare codes");
     return 0;
 }
 
