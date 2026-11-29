@@ -85,44 +85,11 @@ public sealed class DeviceProfileReader(AjaxConfigClient ajax, ILogger<DevicePro
             var renames = await ajax.ReadAsync(host, "inputs", 3, ct);
             var hidden = await ajax.ReadAsync(host, "inputs", 4, ct);
 
-            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (renames?.Root is not null)
+            var resolved = ResolveSetupSources(renames, hidden);
+            if (resolved.Count > 0)
             {
-                foreach (var source in renames.Root.Elements().Where(e => e.Name.LocalName == "Source"))
-                {
-                    var code = DenonCatalog.NormaliseSourceCode(Child(source, "Default"));
-                    var label = Child(source, "Rename");
-                    if (code.Length > 0) names[code] = label.Length > 0 ? label : code;
-                }
-            }
-
-            var suppressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (hidden?.Root is not null)
-            {
-                foreach (var source in hidden.Root.Elements().Where(e => e.Name.LocalName == "Source"))
-                {
-                    // Hide of 1 means shown; anything else means hidden in the unit's setup.
-                    var code = DenonCatalog.NormaliseSourceCode(Child(source, "Name"));
-                    if (code.Length > 0 && Child(source, "Hide") != "1") suppressed.Add(code);
-                }
-            }
-
-            if (names.Count > 0)
-            {
-                var resolved = new List<SourceOption>();
-                foreach (var known in DenonCatalog.Sources)
-                {
-                    if (suppressed.Contains(known.Code)) continue;
-                    resolved.Add(names.TryGetValue(known.Code, out var label)
-                        ? new SourceOption(known.Code, label)
-                        : known);
-                }
-
-                if (resolved.Count > 0)
-                {
-                    profile.Sources = resolved;
-                    profile.SourcesFromDevice = true;
-                }
+                profile.Sources = resolved;
+                profile.SourcesFromDevice = true;
             }
         }
 
@@ -148,6 +115,51 @@ public sealed class DeviceProfileReader(AjaxConfigClient ajax, ILogger<DevicePro
                 if (name.Length > 0) profile.QuickSelectNames[index + 1] = name;
             }
         }
+    }
+
+    /// <summary>
+    /// The input list from the setup API's two documents: the names, and Hide Sources.
+    /// Hide is 1 for shown and 2 for hidden; an input a zone is playing right now comes
+    /// back as 3 or 4 (it cannot be hidden while in use), which is as shown as it gets.
+    /// </summary>
+    internal static List<SourceOption> ResolveSetupSources(XDocument? renames, XDocument? hidden)
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in Sources(renames))
+        {
+            var code = DenonCatalog.NormaliseSourceCode(Child(source, "Default"));
+            var label = Child(source, "Rename");
+            if (code.Length > 0) names[code] = label.Length > 0 ? label : code;
+        }
+
+        var suppressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in Sources(hidden))
+        {
+            var code = DenonCatalog.NormaliseSourceCode(Child(source, "Name"));
+            if (code.Length > 0 && Child(source, "Hide") == "2") suppressed.Add(code);
+        }
+
+        var resolved = new List<SourceOption>();
+        if (names.Count == 0) return resolved;
+
+        // The catalog's order for the inputs it knows, then the unit's own extras
+        // (AUX2), then what the document leaves out because it cannot be renamed.
+        foreach (var known in DenonCatalog.Sources)
+            if (!suppressed.Contains(known.Code) && names.TryGetValue(known.Code, out var label))
+                resolved.Add(new SourceOption(known.Code, label));
+
+        foreach (var (code, label) in names)
+            if (!suppressed.Contains(code) && !resolved.Any(r => string.Equals(r.Code, code, StringComparison.OrdinalIgnoreCase)))
+                resolved.Add(new SourceOption(code, label));
+
+        foreach (var known in DenonCatalog.Sources)
+            if (!suppressed.Contains(known.Code) && !names.ContainsKey(known.Code))
+                resolved.Add(known);
+
+        return resolved;
+
+        static IEnumerable<XElement> Sources(XDocument? document) =>
+            document?.Root?.Elements().Where(e => e.Name.LocalName == "Source") ?? [];
     }
 
     /// <summary>The receiver shouts its zone names: MAIN ZONE, ZONE2.</summary>

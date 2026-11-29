@@ -176,6 +176,34 @@ public static class SelfTest
         Check("a short rename list is survivable", short_.Count == 2);
         Check("an unnamed input falls back to the catalog",
             short_.Any(s => s.Code == "TUNER" && s.Label.Length > 0));
+
+        // What an AVR-X2500H's setup API said with the main zone on TV Audio and
+        // Zone 2 on CBL/SAT: the two inputs in use are flagged 3 and 4, not hidden.
+        var renamed = XDocument.Parse("""
+            <SourceRename><CharacterMax>12</CharacterMax>
+            <Source index="1"><Default>CBL/SAT</Default><Rename>CBL/SAT</Rename></Source>
+            <Source index="2"><Default>DVD</Default><Rename>Films</Rename></Source>
+            <Source index="6"><Default>TV Audio</Default><Rename>TV Audio</Rename></Source>
+            <Source index="8"><Default>AUX2</Default><Rename>AUX2</Rename></Source>
+            <Source index="9"><Default>CD</Default><Rename>CD</Rename></Source></SourceRename>
+            """);
+        var hideSources = XDocument.Parse("""
+            <HideSources>
+            <Source display="2" index="1"><Hide>4</Hide><Name>CBL/SAT</Name></Source>
+            <Source display="3" index="2"><Hide>1</Hide><Name>DVD</Name></Source>
+            <Source display="2" index="6"><Hide>3</Hide><Name>TV Audio</Name></Source>
+            <Source display="3" index="8"><Hide>1</Hide><Name>AUX2</Name></Source>
+            <Source display="3" index="9"><Hide>2</Hide><Name>CD</Name></Source>
+            <Source display="3" index="11"><Hide>1</Hide><Name>Tuner</Name></Source></HideSources>
+            """);
+        var fromSetup = DeviceProfileReader.ResolveSetupSources(renamed, hideSources);
+        Check("an input a zone is playing is not hidden",
+            fromSetup.Any(s => s.Code == "TV") && fromSetup.Any(s => s.Code == "SAT/CBL"));
+        Check("a hidden input is", fromSetup.All(s => s.Code != "CD"));
+        Check("an input the catalog lacks is kept", fromSetup.Any(s => s.Code == "AUX2"));
+        Check("a rename is used", fromSetup.Any(s => s.Code == "DVD" && s.Label == "Films"));
+        Check("inputs that cannot be renamed still appear", fromSetup.Any(s => s.Code == "TUNER"));
+        Check("no names, no list", DeviceProfileReader.ResolveSetupSources(null, hideSources).Count == 0);
     }
 
     /// <summary>
