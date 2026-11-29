@@ -254,7 +254,23 @@ public sealed class DenonClient : IAsyncDisposable
             }
 
             Touch();
+
+            // A receiver that answered nothing about itself was most likely busy or
+            // still starting - its web server refuses connections for a while after a
+            // burst of them - and a read that fails does not throw, it comes back as
+            // the built-in defaults. Left at that, the app ran without a Setup tab and
+            // with stock input names until it was restarted. So ask again, a few times.
+            if (!ProfileFromDevice && _profileAttempts < ProfileRetries.Length)
+            {
+                var wait = ProfileRetries[_profileAttempts++];
+                _log.LogInformation("{Host} did not describe itself; asking again in {Seconds} s",
+                    Config.Host, (int)wait.TotalSeconds);
+                await Task.Delay(wait, ct);
+                Interlocked.Exchange(ref _profileLoading, 0);
+                await LoadProfileAsync(ct);
+            }
         }
+        catch (OperationCanceledException) { /* shutting down */ }
         catch (Exception ex)
         {
             // Let a later reconnect try again.
@@ -262,6 +278,15 @@ public sealed class DenonClient : IAsyncDisposable
             _log.LogDebug("Profile read for {Host} failed: {Message}", Config.Host, ex.Message);
         }
     }
+
+    private static readonly TimeSpan[] ProfileRetries =
+        [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(3)];
+
+    private int _profileAttempts;
+
+    /// <summary>True once anything in the profile came from the receiver rather than the defaults.</summary>
+    internal bool ProfileFromDevice =>
+        Profile.SourcesFromDevice || Profile.SetupApi || Profile.AspSetup || Profile.NetAudio;
 
     // ---------------------------------------------------------------- zones
 
