@@ -904,6 +904,7 @@ public static class SelfTest
         Check("dialogue switch command",
             Sent(twoSubs, () => twoSubs.SetDialogAdjust(true)) == "PSDIL ON");
         Feed(twoSubs, "PSDIL OFF", "PSDIL 50");
+        twoSubs.SettlePending();
         Check("a refused dialogue switch is reported and put back",
             twoSubs.LastFailure?.Label == "Dialogue level adjust" && twoSubs.State.Audio.DialogAdjust == false);
         twoSubs.ClearStatuses();
@@ -918,9 +919,11 @@ public static class SelfTest
         Check("Dolby takes any Dolby mode", twoSubs.LastFailure is null);
         twoSubs.SetSoundMode("DTS SURROUND");
         Feed(twoSubs, "MSDOLBY SURROUND");
+        twoSubs.SettlePending();
         Check("DTS answered with Dolby is still a refusal", twoSubs.LastFailure?.Label == "Sound mode");
         twoSubs.SetSoundMode("STEREO");
         Feed(twoSubs, "MSDOLBY SURROUND");
+        twoSubs.SettlePending();
         Check("a named mode must come back as itself", twoSubs.LastFailure?.Label == "Sound mode");
         twoSubs.ClearStatuses();
 
@@ -947,6 +950,8 @@ public static class SelfTest
         Check("nothing is unavailable to begin with", !twoSubs.Refused("PS:MULTEQ"));
         twoSubs.SetMultEq("AUDYSSEY");
         Feed(twoSubs, "PSMULTEQ:OFF");
+        Check("a different answer is given time to change", !twoSubs.Refused("PS:MULTEQ"));
+        twoSubs.SettlePending();
         Check("a refused setting is remembered", twoSubs.Refused("PS:MULTEQ"));
         Feed(twoSubs, "MSSTEREO");
         Check("the same mode again changes nothing", twoSubs.Refused("PS:MULTEQ"));
@@ -968,6 +973,26 @@ public static class SelfTest
         twoSubs.SetSoundMode("DIRECT");
         Feed(twoSubs, "MSDIRECT");
         Check("so does a mode chosen in the app", !twoSubs.Refused("PS:MULTEQ"));
+
+        // Dragging a slider: the answers to the first steps arrive after the last
+        // one was asked for, and must not read as the receiver refusing it.
+        twoSubs.SettlePending();
+        twoSubs.ClearStatuses();
+        twoSubs.SetChannelLevel("SW2", 50.5);
+        twoSubs.SetChannelLevel("SW2", 54.5);
+        Feed(twoSubs, "CVSW2 505");
+        Check("an answer to an earlier step is not a refusal",
+            twoSubs.LastFailure is null && !twoSubs.Refused("CV:SW2"));
+        Feed(twoSubs, "CVSW2 545");
+        twoSubs.SettlePending();
+        Check("and the last step settles it",
+            twoSubs.LastFailure is null && !twoSubs.Refused("CV:SW2") && twoSubs.State.Audio.Channels["SW2"] == 54.5);
+        twoSubs.SetChannelLevel("SW2", 56);
+        Feed(twoSubs, "CVSW2 545");
+        twoSubs.SettlePending();
+        Check("a level that stays put is still reported",
+            twoSubs.LastFailure?.Actual == "545" && twoSubs.Refused("CV:SW2"));
+        twoSubs.Refresh();
         twoSubs.ClearStatuses();
         twoSubs.ClearPending();
         Check("dynamic eq", client.State.Audio.DynamicEq == true);

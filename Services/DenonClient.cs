@@ -168,7 +168,8 @@ public sealed class DenonClient : IAsyncDisposable
     private sealed record PendingCommand(string Text, string? CoalesceKey, bool Quiet = false);
 
     private sealed record PendingChange(
-        string Key, string Label, string Command, string? Expected, DateTimeOffset Sent, Action? Revert);
+        string Key, string Label, string Command, string? Expected, DateTimeOffset Sent, Action? Revert,
+        bool Heard = false, string? Actual = null);
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -400,6 +401,14 @@ public sealed class DenonClient : IAsyncDisposable
     /// </summary>
     private static readonly TimeSpan VerifyTimeout = TimeSpan.FromSeconds(2.5);
 
+    /// <summary>
+    /// How long a different value is given to turn into the right one. Dragging a
+    /// slider sends a run of commands, and the answers to the earlier ones arrive
+    /// after the later ones were asked for: "asked for +4.5, reports +0.5" is then
+    /// just the receiver catching up, not a refusal.
+    /// </summary>
+    private static readonly TimeSpan MismatchSettle = TimeSpan.FromSeconds(1);
+
     /// <summary>Latest outcome per setting.</summary>
     public IReadOnlyList<CommandStatus> Statuses
     {
@@ -450,14 +459,18 @@ public sealed class DenonClient : IAsyncDisposable
         lock (_gate)
         {
             if (!_pending.TryGetValue(key, out change)) return;
+
+            if (!Matches(change.Expected, actual))
+            {
+                // Possibly the answer to an earlier command; SweepPending decides.
+                _pending[key] = change with { Heard = true, Actual = actual };
+                return;
+            }
+
             _pending.Remove(key);
-
-            var outcome = Matches(change.Expected, actual) ? CommandOutcome.Confirmed : CommandOutcome.Mismatch;
             _statuses[key] = new CommandStatus(key, change.Label, change.Command, change.Expected,
-                actual, outcome, DateTimeOffset.Now);
-
-            if (outcome == CommandOutcome.Confirmed) _refused.Remove(key);
-            else _refused.Add(key);
+                actual, CommandOutcome.Confirmed, DateTimeOffset.Now);
+            _refused.Remove(key);
         }
     }
 
@@ -504,26 +517,33 @@ public sealed class DenonClient : IAsyncDisposable
         return actual.StartsWith(expected, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void SweepPending()
+    /// <summary>Settles everything still pending, as if its time were up. For the self-test.</summary>
+    internal void SettlePending() => SweepPending(all: true);
+
+    private void SweepPending(bool all = false)
     {
         List<PendingChange> expired;
         lock (_gate)
         {
-            var cutoff = DateTimeOffset.Now - VerifyTimeout;
-            expired = _pending.Values.Where(p => p.Sent < cutoff).ToList();
+            var now = DateTimeOffset.Now;
+            expired = _pending.Values
+                .Where(p => all || p.Sent < now - (p.Heard ? MismatchSettle : VerifyTimeout))
+                .ToList();
             foreach (var change in expired)
             {
                 _pending.Remove(change.Key);
                 _refused.Add(change.Key);
                 _statuses[change.Key] = new CommandStatus(change.Key, change.Label, change.Command,
-                    change.Expected, null, CommandOutcome.NoResponse, DateTimeOffset.Now);
+                    change.Expected, change.Actual,
+                    change.Heard ? CommandOutcome.Mismatch : CommandOutcome.NoResponse, now);
             }
         }
 
         if (expired.Count == 0) return;
 
-        // Put the UI back to what the receiver actually reports.
-        foreach (var change in expired) change.Revert?.Invoke();
+        // Put the UI back to what the receiver actually reports. A setting that
+        // answered with something else already shows it.
+        foreach (var change in expired.Where(c => !c.Heard)) change.Revert?.Invoke();
         Touch();
     }
 
