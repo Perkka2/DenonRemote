@@ -1,8 +1,9 @@
 # HTTP API
 
 For the things a button, a shortcut or a cron job wants: power, volume, input, sound
-mode, Quick Select and scenes. It is served by the app itself, on the same port as
-the pages.
+mode, Quick Select, scenes and what is playing. It is served by the app itself, on
+the same port as the pages. A hub that wants to follow along rather than ask can
+listen to [the event stream](#events).
 
 ```bash
 curl http://localhost:5080/api/receivers
@@ -51,6 +52,9 @@ again if it matters.
 | `POST` | `/api/receivers/{receiver}/zones/{zone}/volume?step=up` | one step `up` or `down` |
 | `POST` | `/api/receivers/{receiver}/zones/{zone}/mute?on=` | mute |
 | `POST` | `/api/receivers/{receiver}/zones/{zone}/source?code=` | input |
+| `POST` | `/api/receivers/{receiver}/playing/{action}` | steer what is playing: `play`, `pause`, `toggle`, `next`, `previous` or `stop` |
+| `GET`  | `/api/receivers/{receiver}/playing/art` | the cover of what is playing, as a picture |
+| `GET`  | `/api/events` | every change as it happens — see [Events](#events) |
 
 ## A receiver
 
@@ -74,13 +78,64 @@ again if it matters.
   ],
   "sources": [ { "code": "BD", "label": "Blu-ray" } ],
   "quickSelects": [ { "slot": 1, "name": "Movie" } ],
-  "scenes": [ { "id": "8c1d02aa", "name": "Movie night" } ]
+  "scenes": [ { "id": "8c1d02aa", "name": "Movie night" } ],
+  "playing": {
+    "title": "Teardrop", "artist": "Massive Attack", "album": "Mezzanine",
+    "service": "Spotify", "state": "playing",
+    "art": "/api/receivers/3f9a1c2e/playing/art?v=c2c6faf4172f"
+  }
 }
 ```
 
 `maxVolume` is the ceiling in force right now. `asleep` means eco standby: the unit
 has stopped answering its control port and needs `power?on=true`. A value the
 receiver has not reported yet is `null`.
+
+## What is playing
+
+`playing` is there while the receiver is playing music it can steer — network
+music, HEOS, Bluetooth, USB — and `null` the rest of the time: with the TV as the
+input, in standby, or with the player stopped.
+
+`state` is `playing` or `paused`. Receivers from before HEOS do not say which, and
+there it is `null`; they also have play and pause as one button, so `play` and
+`pause` are refused with a `409` and `toggle` is the one to use. On those receivers
+`previous` goes back to the start of the track.
+
+`art` is a path on this app, or `null` when there is no cover. The app fetches the
+picture itself, so it works from anywhere the app can be reached, whether the
+picture lives on the receiver or at the music service. The `v=` changes when the
+cover does, which makes it safe to cache by address.
+
+A receiver from before HEOS has to be asked what it is playing. The app asks while
+someone is listening to the event stream or has its Now playing tab open, and once
+for every `GET` of a receiver.
+
+## Events
+
+```bash
+curl -N http://localhost:5080/api/events
+```
+
+One long response in the server-sent events format, which `curl`, a browser's
+`EventSource` and Home Assistant can all read. It starts with every receiver as it
+stands and then sends one whenever something about it changes:
+
+```
+event: receiver
+data: { "id": "3f9a1c2e", "name": "Living Room", … }
+
+```
+
+The data is the whole receiver, exactly as `GET /api/receivers/{receiver}` gives it,
+on one line. Nothing has to be remembered between events, and one that was missed
+does not matter. A run of changes close together, such as a volume slider being
+dragged, comes as a single event once it settles.
+
+`?receiver=` limits the stream to one receiver, by id or name. A receiver removed
+from the app is announced once as `event: gone` with `{ "id": "…" }`. A comment
+line (`: still here`) goes out every 20 seconds so that the connection is not
+taken for dead.
 
 ## Errors
 
@@ -91,7 +146,8 @@ An error is `{ "error": "…" }`, in words meant to be read.
 | `400` | a value was missing or not understood; the message lists what is accepted |
 | `403` | the request came from another web site — see below |
 | `404` | no such receiver, zone, scene or route |
-| `409` | that is a HEOS speaker, which has no receiver to control |
+| `409` | that is a HEOS speaker, which has no receiver to control; or nothing is playing that could be steered |
+| `502` | the cover could not be fetched from where it lives |
 | `503` | the receiver is not connected, or is in eco standby |
 
 ## Who can call it

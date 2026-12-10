@@ -1464,6 +1464,67 @@ public static class SelfTest
         // The ceiling is the client's, so a script is held to it like a slider is.
         Check("a volume over the ceiling is capped, however it was asked for",
             Sent(living, () => living.SetZoneVolume(1, 90)) == "MV60");
+
+        Check("nothing is playing on a receiver with no network player", described.Playing is null);
+
+        // What is playing, from a HEOS unit: it says so outright.
+        var heos = new HeosState
+        {
+            Connected = true, SelectedIsHost = true, PlayState = "play",
+            Song = "Teardrop", Artist = "Massive Attack", Album = "Mezzanine", Station = "Spotify",
+        };
+        var track = Playback.FromHeos(heos, powered: true, art: "/art");
+        Check("a HEOS track is reported with its state",
+            track is { Title: "Teardrop", Artist: "Massive Attack", Album: "Mezzanine", State: "playing", Art: "/art" });
+        Check("the service is named beside a song", track?.Service == "Spotify");
+        heos.PlayState = "pause";
+        Check("a paused track is still what is playing", Playback.FromHeos(heos, true, null)?.State == "paused");
+        heos.PlayState = "stop";
+        Check("a stopped player is playing nothing", Playback.FromHeos(heos, true, null) is null);
+        heos.PlayState = "play";
+        Check("nor is a receiver in standby", Playback.FromHeos(heos, powered: false, null) is null);
+        heos.SelectedIsHost = false;
+        Check("another player steered through this one is not this receiver's music",
+            Playback.FromHeos(heos, true, null) is null);
+        heos.SelectedIsHost = true;
+        heos.Song = null;
+        Check("a radio station stands in for the title",
+            Playback.FromHeos(heos, true, null) is { Title: "Spotify", Service: null });
+
+        // And from a pre-HEOS one, which only describes its screen.
+        var screen = new NetAudioState { Known = true, Service = "Spotify" };
+        screen.Lines.AddRange(["Now Playing", "Out In The Night", "Arvid Nero", "", "Little White Dove"]);
+        var read = Playback.FromScreen(screen, ["NET"], "/art");
+        Check("a playing screen is read as a track",
+            read is { Title: "Out In The Night", Artist: "Arvid Nero", Album: "Little White Dove", Service: "Spotify" });
+        Check("that player does not say whether it is paused", read?.State is null);
+        Check("the screen's last track is not playing once the input is the TV",
+            Playback.FromScreen(screen, ["TV"], null) is null);
+        Check("nor with every zone off", Playback.FromScreen(screen, [], null) is null);
+        Check("a second zone on a network input counts",
+            Playback.FromScreen(screen, ["TV", "IRADIO"], null) is not null);
+        screen.Lines[0] = "Playlists";
+        Check("a menu is not a track", Playback.FromScreen(screen, ["NET"], null) is null);
+
+        Check("a cover's tag is short and stable",
+            Playback.Tag("http://10.0.1.5/art.jpg") is { Length: 12 } tag && tag == Playback.Tag("http://10.0.1.5/art.jpg"));
+        Check("another cover has another tag", Playback.Tag("a") != Playback.Tag("b"));
+
+        Check("a JPEG is known by its first bytes", Art.Kind([0xFF, 0xD8, 0xFF, 0xE0]) == "image/jpeg");
+        Check("a PNG too", Art.Kind([0x89, 0x50, 0x4E, 0x47, 0x0D]) == "image/png");
+        Check("an error page is not a picture", Art.Kind("<html>"u8) is null);
+
+        Check("an event is a name and one line of data",
+            ApiEvents.Format("receiver", "{\"id\":\"x\"}") == "event: receiver\ndata: {\"id\":\"x\"}\n\n");
+
+        // Following along is counted, so the pre-HEOS player is only asked while someone is.
+        var watch = living.WatchPlayback();
+        watch.Dispose();
+        watch.Dispose();
+        using (living.WatchPlayback()) { }
+        Check("the network inputs are the ones worth asking the player about", !Playback.Listening(living));
+        Feed(living, "SINET");
+        Check("and a network input is", Playback.Listening(living));
     }
 
     /// <summary>

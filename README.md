@@ -103,9 +103,10 @@ a big slider jump, a sleep timer, and a night mode.
 **Protocol console** — send any raw command and watch both directions live. This is
 the tool for working out commands that aren't in the protocol document.
 
-**HTTP API** — power, volume, inputs, sound mode, Quick Select and scenes for a
-shortcut, a Stream Deck button or a cron job, held to the same volume ceiling as the
-pages. See [docs/api.md](docs/api.md).
+**HTTP API** — power, volume, inputs, sound mode, Quick Select, scenes and what is
+playing, for a shortcut, a Stream Deck button or a cron job, held to the same volume
+ceiling as the pages. A live event stream lets Home Assistant and the like follow
+along without polling. See [docs/api.md](docs/api.md).
 
 ```bash
 curl -X POST 'http://localhost:5080/api/receivers/Living%20Room/scenes/Movie%20night'

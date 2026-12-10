@@ -25,11 +25,16 @@ public sealed record ApiReceiver(
     IReadOnlyList<ApiZone> Zones,
     IReadOnlyList<SourceOption> Sources,
     IReadOnlyList<ApiSlot> QuickSelects,
-    IReadOnlyList<ApiScene> Scenes);
+    IReadOnlyList<ApiScene> Scenes,
+    ApiPlaying? Playing);
+
+public sealed record ApiGone(string Id);
 
 /// <summary>
 /// A small HTTP API for the things a button, a shortcut or a cron job wants: power,
-/// volume, input, sound mode, Quick Select and scenes. See docs/api.md.
+/// volume, input, sound mode, Quick Select, scenes and what is playing - and, for
+/// whatever wants to follow along, the event stream in <see cref="ApiEvents"/>.
+/// See docs/api.md.
 ///
 /// It drives the same <see cref="DenonClient"/> the pages do, so a call shares the
 /// one socket per receiver, is verified the same way, shows up on every open page,
@@ -52,8 +57,14 @@ public static class RemoteApi
 
         api.MapGet("/", () => new ApiInfo("Denon Remote", StartupOptions.Version));
 
-        api.MapGet("/receivers", (DenonRegistry registry, SceneStore scenes) =>
-            registry.Clients.Select(client => Describe(client, scenes)));
+        api.MapGet("/receivers", async (DenonRegistry registry, SceneStore scenes, CancellationToken ct) =>
+        {
+            await Task.WhenAll(registry.Clients.Select(client => client.RefreshPlaybackAsync(ct)));
+            return registry.Clients.Select(client => Describe(client, scenes));
+        });
+
+        api.MapGet("/events", (HttpContext http, string? receiver, DenonRegistry registry, SceneStore scenes) =>
+            ApiEvents.StreamAsync(http, registry, scenes, receiver));
 
         // Without this an unknown route falls through to the Blazor page, and a
         // script gets a screenful of HTML with a 200 on it.
@@ -61,8 +72,42 @@ public static class RemoteApi
 
         var receiver = api.MapGroup("/receivers/{key}");
 
-        receiver.MapGet("/", (string key, DenonRegistry registry, SceneStore scenes) =>
-            Run(registry, scenes, key, _ => null, command: false));
+        receiver.MapGet("/", async (string key, DenonRegistry registry, SceneStore scenes, CancellationToken ct) =>
+        {
+            if (Find(registry.Clients, key) is { } client) await client.RefreshPlaybackAsync(ct);
+            return Run(registry, scenes, key, _ => null, command: false);
+        });
+
+        // Transport. A HEOS speaker has no control socket but can be steered, so
+        // this does not go through Run.
+        receiver.MapPost("/playing/{action}", async (string key, string action, DenonRegistry registry, SceneStore scenes, CancellationToken ct) =>
+        {
+            if (Find(registry.Clients, key) is not { } client) return NoReceiver(key);
+
+            action = action.ToLowerInvariant();
+            if (!Playback.Actions.Contains(action))
+                return Error(400, "action must be one of: " + string.Join(", ", Playback.Actions));
+
+            await client.RefreshPlaybackAsync(ct);
+            return await Playback.ActAsync(client, action, ct) is { } refusal
+                ? Error(409, $"{client.Config.Name}: {refusal}")
+                : Results.Ok(Describe(client, scenes));
+        });
+
+        // The cover, fetched by the app: the picture's own address is on the receiver
+        // or at the music service, which whoever is asking may not be able to reach.
+        receiver.MapGet("/playing/art", async (string key, HttpContext http, DenonRegistry registry, CancellationToken ct) =>
+        {
+            if (Find(registry.Clients, key) is not { } client) return NoReceiver(key);
+            if (Playback.Describe(client)?.Art is null || Playback.ArtSource(client) is not { } source)
+                return Error(404, $"{client.Config.Name} has no cover to show");
+
+            if (await Art.FetchAsync(source, ct) is not { } picture)
+                return Error(502, "the cover could not be fetched");
+
+            http.Response.Headers.CacheControl = "private, max-age=300";
+            return Results.Bytes(picture.Bytes, picture.ContentType);
+        });
 
         receiver.MapPost("/power", async (string key, string? on, DenonRegistry registry, SceneStore scenes) =>
         {
@@ -289,6 +334,7 @@ public static class RemoteApi
             }).ToList(),
             client.HeosOnly ? [] : client.Profile.Sources,
             client.HeosOnly ? [] : Enumerable.Range(1, 4).Select(slot => new ApiSlot(slot, client.Profile.QuickSelectName(slot))).ToList(),
-            scenes.Select(s => new ApiScene(s.Id, s.Name)).ToList());
+            scenes.Select(s => new ApiScene(s.Id, s.Name)).ToList(),
+            Playback.Describe(client));
     }
 }

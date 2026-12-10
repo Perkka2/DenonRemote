@@ -183,6 +183,65 @@ public sealed class DenonClient : IAsyncDisposable
         _watchdog = new Timer(_ => SweepPending(), null,
             TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(500));
         _statusTimer = new Timer(_ => StatusTick(), null, StatusInterval, StatusInterval);
+        _playbackTimer = new Timer(_ => PlaybackTick(), null, PlaybackInterval, PlaybackInterval);
+    }
+
+    // ---------------------------------------------------------------- what is playing
+
+    /// <summary>
+    /// The pre-HEOS player has to be asked; it never says anything by itself. Its own
+    /// web UI asks every second. Asking is only worth it while a network input is in
+    /// use and somebody is following along - see <see cref="WatchPlayback"/>.
+    /// </summary>
+    internal static readonly TimeSpan PlaybackInterval = TimeSpan.FromSeconds(2);
+
+    private Timer? _playbackTimer;
+    private int _playbackWatchers;
+    private int _playbackReading;
+    private DateTimeOffset _playbackRead;
+
+    /// <summary>Keeps "now playing" fresh until the returned handle is disposed.</summary>
+    public IDisposable WatchPlayback()
+    {
+        Interlocked.Increment(ref _playbackWatchers);
+        return new PlaybackWatch(this);
+    }
+
+    private sealed class PlaybackWatch(DenonClient client) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+                Interlocked.Decrement(ref client._playbackWatchers);
+        }
+    }
+
+    private void PlaybackTick()
+    {
+        if (Volatile.Read(ref _playbackWatchers) > 0) _ = RefreshPlaybackAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Reads the pre-HEOS player's screen, unless that was just done or there is no
+    /// point. A HEOS unit reports changes itself and needs nothing here.
+    /// </summary>
+    public async Task RefreshPlaybackAsync(CancellationToken ct)
+    {
+        if (NetAudio is not { } player || !State.Online || !Playback.Listening(this)) return;
+        if (DateTimeOffset.UtcNow - _playbackRead < PlaybackInterval / 2) return;
+        if (Interlocked.Exchange(ref _playbackReading, 1) == 1) return;
+
+        try
+        {
+            await player.RefreshAsync(Config.Host, ct);
+            _playbackRead = DateTimeOffset.UtcNow;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _playbackReading, 0);
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -192,6 +251,7 @@ public sealed class DenonClient : IAsyncDisposable
 
         if (_watchdog is not null) await _watchdog.DisposeAsync();
         if (_statusTimer is not null) await _statusTimer.DisposeAsync();
+        if (_playbackTimer is not null) await _playbackTimer.DisposeAsync();
         if (Heos is not null) await Heos.DisposeAsync();
 
         try
