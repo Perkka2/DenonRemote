@@ -29,6 +29,30 @@ by `--data` or the `DENONREMOTE_DATA` environment variable.
 Builds that need no .NET installed are attached to each
 [release](../../releases) for macOS, Windows and Linux, on both Intel and ARM.
 
+### From the menu bar or the tray
+
+The macOS and Windows downloads come with a small companion that lives in the menu
+bar or the system tray. Open **Denon Remote.app** on a Mac, or
+**DenonRemoteTray.exe** on Windows, instead of the program itself:
+
+* It starts Denon Remote in the background, with no terminal window, and stops it
+  again when you quit. If a copy is already running it uses that one and leaves it
+  running.
+* Its menu has the main zone's power, mute, volume and input for each receiver, and
+  the cover, title and play controls while music is playing. On a Mac that is the
+  menu itself; on Windows a left-click opens a panel and a right-click the menu.
+* The icon dims when every receiver is in standby, and shows an exclamation mark
+  when the app cannot be reached. A receiver has a green dot when it is on, a grey
+  one in standby and a red exclamation mark when it has stopped answering.
+* **Server Address** points it at a Denon Remote on another machine, such as the
+  container below, when you would rather not run one here. **Start at Login** is off
+  until you tick it.
+
+Everything else is still done on the pages; **Open Denon Remote** takes you there.
+
+The Windows one is new and little tested. Neither is signed. On a
+Mac, open the app once, then allow it under System Settings → Privacy & Security.
+
 ### In a container
 
 For a machine that is always on. Each release also publishes an image for x64 and

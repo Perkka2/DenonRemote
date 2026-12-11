@@ -114,7 +114,13 @@ jobs:
                 rm -f "$out"/*.pdb
                 "$out/DenonRemote" --self-test
               }
+              # The tray's checks are plain .NET and run anywhere; its Mac project
+              # is the one that can be built for Linux to run them here.
+              dotnet publish Tray/Mac -c Release -r linux-x64 -o /tmp/traycheck --self-contained
+              /tmp/traycheck/DenonRemoteTray --self-test
             fi
+            # After the self-test: on macOS this moves the app inside "Denon Remote.app".
+            Tray/package.sh "$rid" "$out" "$version" $stamp
             ( cd /tmp/publish && zip -qr "$OLDPWD/dist/DenonRemote-$version-$rid.zip" "DenonRemote-$rid" )
           done
           ls -l dist
@@ -133,9 +139,13 @@ jobs:
           Unzip the folder, run `DenonRemote` inside it, then open http://localhost:5080.
           From a phone on the same wifi, use the address the app prints on startup.
 
+          On macOS and Windows there is also a tray icon: open `Denon Remote.app`
+          or `DenonRemoteTray.exe` instead. It starts the app for you and puts power,
+          volume, inputs and what is playing a click away.
+
           These builds are unsigned:
-          * **macOS** — right-click the app and choose Open the first time, or
-            `xattr -d com.apple.quarantine DenonRemote`.
+          * **macOS** — open the app once, then allow it under System Settings →
+            Privacy & Security; or `xattr -dr com.apple.quarantine` on the unzipped folder.
           * **Windows** — SmartScreen warns; More info → Run anyway.
 
           Allow the incoming-connection prompt on first run, or phones won't reach it.

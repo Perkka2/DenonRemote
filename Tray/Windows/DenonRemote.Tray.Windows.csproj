@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The tray app for Windows, in WPF with the Windows 11 look (which needs .NET 9
+       or later, hence the newer target than the app's own). A left-click on the
+       icon opens a panel above the tray; a right-click, a plain menu.
+
+       It builds on any machine - EnableWindowsTargeting fetches what a Mac or a
+       Linux runner lacks - but only runs on Windows. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- WPF0001: the Windows 11 theme switch is still marked as a preview API. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <RootNamespace>DenonRemote.Tray.Windows</RootNamespace>
+    <AssemblyName>DenonRemoteTray</AssemblyName>
+    <ApplicationIcon>../Assets/tray.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Core/DenonRemote.Tray.Core.csproj" />
+    <EmbeddedResource Include="../Assets/tray.png" LogicalName="tray.png" />
+    <EmbeddedResource Include="../Assets/tray-warn.png" LogicalName="tray-warn.png" />
+  </ItemGroup>
+
+</Project>

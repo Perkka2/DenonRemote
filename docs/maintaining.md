@@ -19,15 +19,49 @@ Services/
   SsdpDiscovery.cs              M-SEARCH + UPnP description parsing, direct probe
   ReceiverStore.cs / SceneStore.cs / AppPaths.cs
   RemoteApi.cs                  the HTTP API for scripts (docs/api.md)
+  Playback.cs                   what is playing, one answer over both players
+  ApiEvents.cs                  the API's event stream, and fetching covers
   StartupOptions.cs             --port / --no-browser / --self-test / --probe
   SelfTest.cs                   every check, in one file
 Models/                         state, catalogs, surround parameter specs
 Pages/                          Index (Remote…Setup), Setup, Console
 Components/                     zone panel, grids, sliders, menu pad, now playing
+Tray/                           the menu-bar and tray companions - see below
+Directory.Build.props           the version, shared by the app and the tray
 publish.sh                      self-contained builds for every platform
 .forgejo/workflows/release.yml  the same on tag, attached to a Forgejo release
 .github/workflows/release.yml   the GitHub equivalent, on native runners
 ```
+
+### The tray companions
+
+Three projects under `Tray/`, none of them part of the app: they talk to it over
+its HTTP API like any other client, so the app runs the same with or without them.
+
+```
+Tray/Core/      no UI: the API client and event stream, tray.json, starting a
+                local copy of the app, and TrayModel - what the menu shows and
+                what a click does. TrayChecks.cs is its self-test.
+Tray/Mac/       the menu-bar app. AppKit called straight from C# (ObjC.cs), because
+                only the system's own menu can hold a slider and switches.
+Tray/Windows/   the tray app, WPF. A panel on left-click, a menu on right-click.
+Tray/Assets/    the icons, and make-icons.py which draws them.
+Tray/package.sh adds the tray to a published build; publish.sh and both
+                workflows call it.
+```
+
+Two rules the Mac menu depends on. A control inside the menu (a view) keeps it
+open when clicked and a menu item closes it, so the receiver's controls are views
+and only Open, Quit and the receiver list are items. And the menu is rebuilt only
+when its rows change; when values change the controls are updated where they
+stand, or an open menu would jump and a slider being dragged would be replaced
+under the pointer. A system drop-down (NSPopUpButton) does not open from inside a
+menu at all - that was tried.
+
+Neither front end can be checked from a terminal: someone has to look. The Mac one
+can at least be run against stand-ins (`DENONREMOTE_DATA` for a scratch settings
+folder, `DENONREMOTE_SERVER` to name the app's program outside a bundle). The
+Windows one builds on a Mac or on Linux but only runs on Windows.
 
 ## Checks
 
@@ -37,7 +71,14 @@ dotnet run -- --self-test
 
 A flag on the app rather than a test project, so it needs no packages and runs
 anywhere the app runs. `publish.sh` and the release workflow both run it before
-building.
+building. The tray has its own, the same way:
+
+```bash
+dotnet run --project Tray/Mac -- --self-test
+```
+
+That is the Mac project because it is the one that builds for every platform; the
+checks themselves are in `Tray/Core` and use nothing of the Mac's.
 
 It covers the parts that have actually had bugs: protocol line parsing across all the
 prefixes, zone and parameter handling, command encoding and the volume ceiling, both
@@ -62,7 +103,11 @@ endpoints, including the real captured setup pages from both receivers.
 ```
 
 Each zip holds a folder: a single executable with the .NET runtime inside it, `wwwroot` and
-`appsettings.json`. The recipient installs nothing. About 90 MB per platform. Targets:
+`appsettings.json`. The recipient installs nothing. About 90 MB per platform. On
+macOS all of that sits inside `Denon Remote.app`, beside the menu-bar program, with a
+`DenonRemote` script left in the folder for starting it from a terminal; on Windows
+`DenonRemoteTray.exe` is added to the folder. The .NET 10 SDK is needed to build
+those, though the app itself still targets .NET 8. Targets:
 `osx-arm64`, `osx-x64`, `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`.
 
 Tag a release and Forgejo Actions does the same with ReadyToRun for quicker startup,

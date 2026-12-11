@@ -6,10 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>DenonRemote</RootNamespace>
 
-    <!-- Local builds report this. A release is stamped with its tag by the workflow,
-         so this only has to be roughly right between releases. -->
-    <Version>1.6.1</Version>
-    <Product>Denon Remote</Product>
+    <!-- The version is in Directory.Build.props, shared with the tray companions. -->
     <AssemblyName>DenonRemote</AssemblyName>
 
     <!-- Publishing is self-contained and single-file (both on the publish command).
@@ -30,6 +27,14 @@
   <ItemGroup>
     <Content Remove="dist/**;discovery/**" />
     <None Remove="dist/**;discovery/**" />
+  </ItemGroup>
+
+  <!-- The tray companions are projects of their own, in a folder under this one. -->
+  <ItemGroup>
+    <Compile Remove="Tray/**" />
+    <Content Remove="Tray/**" />
+    <EmbeddedResource Remove="Tray/**" />
+    <None Remove="Tray/**" />
   </ItemGroup>
 
   <!-- The container image, built by the SDK itself (no Docker needed, which is what

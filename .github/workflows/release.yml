@@ -33,13 +33,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 8 is what the app runs on; 10 builds the Windows tray, which uses the
+      # Windows 11 look that arrived with .NET 9.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - name: Self-test
         shell: bash
-        run: dotnet run -c Release --self-test
+        run: |
+          dotnet run -c Release --self-test
+          dotnet run -c Release --project Tray/Mac -- --self-test
 
       - name: Publish
         shell: bash
@@ -51,6 +57,10 @@ jobs:
             --nologo --self-contained -p:PublishSingleFile=true \
             -p:PublishReadyToRun=${{ startsWith(matrix.rid, 'win-arm64') && 'false' || 'true' }} $stamp
           rm -f out/DenonRemote-${{ matrix.rid }}/*.pdb
+          # The tray companion, on macOS and Windows.
+          version=dev
+          [ "$GITHUB_REF_TYPE" = tag ] && version="${GITHUB_REF_NAME#v}"
+          Tray/package.sh ${{ matrix.rid }} "out/DenonRemote-${{ matrix.rid }}" "$version" $stamp
 
       # Packaging is split by OS on purpose. The Windows runners have no `zip` in
       # Git Bash, and PowerShell's Compress-Archive drops the executable bit - which
@@ -130,9 +140,13 @@ jobs:
             Unzip the folder, run `DenonRemote` inside it, then open http://localhost:5080.
             From a phone on the same wifi, use the address the app prints on startup.
 
+            On macOS and Windows there is also a tray icon: open `Denon Remote.app`
+            or `DenonRemoteTray.exe` instead. It starts the app for you and puts power,
+            volume, inputs and what is playing a click away.
+
             These builds are unsigned:
-            * **macOS** — right-click the app and choose Open the first time, or
-              `xattr -d com.apple.quarantine DenonRemote`.
+            * **macOS** — open the app once, then allow it under System Settings →
+              Privacy & Security; or `xattr -dr com.apple.quarantine` on the unzipped folder.
             * **Windows** — SmartScreen warns; More info → Run anyway.
 
             Allow the incoming-connection prompt on first run, or phones won't reach it.
