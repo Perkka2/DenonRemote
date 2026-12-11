@@ -4,7 +4,7 @@
        release is stamped with its tag by the workflow, so this only has to be
        roughly right between releases. -->
   <PropertyGroup>
-    <Version>1.6.1</Version>
+    <Version>1.7.0</Version>
     <Product>Denon Remote</Product>
   </PropertyGroup>
 
