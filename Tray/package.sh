@@ -37,6 +37,9 @@ osx-*)
     ( shopt -s dotglob; mv "$out"/* "$app/Contents/Resources/Server/" )
 
     # LSUIElement: a menu-bar app, with no Dock icon and no menu bar of its own.
+    # The local-network text is what macOS shows when it asks, on first use, whether
+    # the app may talk to other devices at home - which is all this app does. The
+    # app inside the bundle is covered by the same answer.
     cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -62,6 +65,8 @@ osx-*)
     <string>12.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Denon Remote talks to your receivers, and to a Denon Remote on another machine if you point it at one. Without this it can reach neither.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>
