@@ -107,7 +107,16 @@ Each zip holds a folder: a single executable with the .NET runtime inside it, `w
 macOS all of that sits inside `Denon Remote.app`, beside the menu-bar program, with a
 `DenonRemote` script left in the folder for starting it from a terminal; on Windows
 `DenonRemoteTray.exe` is added to the folder. The .NET 10 SDK is needed to build
-those, though the app itself still targets .NET 8. Targets:
+those, though the app itself still targets .NET 8.
+
+The Mac bundle must be sealed (signed as a whole), or macOS refuses it the local
+network without saying so: 1.7.0's Forgejo build shipped unsealed, and its menu
+could reach neither another machine nor, through the app it started, a receiver.
+On a Mac `codesign` does it; on Linux `rcodesign` does, which the Forgejo workflow
+downloads at a fixed version and checksum. `Tray/package.sh` stops rather than
+build an unsealed one. Connections to the same machine are not restricted, so a
+test against stand-ins on the Mac itself does not show the difference - check
+with `codesign -dv` that the identifier is the bundle's and the resources are sealed. Targets:
 `osx-arm64`, `osx-x64`, `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`.
 
 Tag a release and Forgejo Actions does the same with ReadyToRun for quicker startup,

@@ -25,8 +25,21 @@ trap 'rm -rf "$work"' EXIT
 
 case "$rid" in
 osx-*)
-    dotnet publish "$here/Mac" -c Release -r "$rid" -o "$work/tray" --nologo \
-        --self-contained -p:PublishSingleFile=true -p:DebugType=none "$@"
+    # Trimming makes the menu-bar program a fifth of the size, and its tool has
+    # crashed on the release runner (a segfault, like the ReadyToRun compiler there).
+    # So a failure is retried once, and after that the program ships untrimmed
+    # rather than taking the release down: bigger, otherwise the same.
+    extra=("$@")
+    tray() {
+        rm -rf "$work/tray"
+        dotnet publish "$here/Mac" -c Release -r "$rid" -o "$work/tray" --nologo \
+            --self-contained -p:PublishSingleFile=true -p:DebugType=none \
+            -p:PublishTrimmed="$1" ${extra[@]+"${extra[@]}"}
+    }
+    if ! tray true && ! tray true; then
+        echo "!! trimming failed twice for $rid - publishing the tray without (larger download)"
+        tray false
+    fi
 
     app="$work/Denon Remote.app"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Server"
@@ -84,11 +97,23 @@ cd "$(dirname "$0")/Denon Remote.app/Contents/Resources/Server" && exec ./DenonR
 SCRIPT
     chmod +x "$out/DenonRemote"
 
-    # A Mac can seal the bundle, which is what lets macOS say "unidentified
-    # developer" rather than "damaged". Elsewhere the programs inside are signed
-    # one by one by the SDK, which is enough to run.
+    # The bundle has to be sealed: signed as a whole, under its own identifier. The
+    # SDK signs the programs inside one by one, which is enough for them to start -
+    # but macOS ties the permission to reach other devices on the network to the
+    # bundle, and for one that is not sealed it silently refuses every connection
+    # that leaves the machine, whatever System Settings says. The menu then reaches
+    # no other machine, and the copy of the app it starts reaches no receiver.
+    #
+    # A Mac has codesign. Anywhere else it takes rcodesign, from
+    # https://github.com/indygreg/apple-platform-rs - the Forgejo workflow installs it.
     if command -v codesign >/dev/null 2>&1; then
         codesign --force --deep --sign - "$out/Denon Remote.app"
+    elif command -v rcodesign >/dev/null 2>&1; then
+        rcodesign sign "$out/Denon Remote.app"
+    else
+        echo "Can't seal Denon Remote.app for $rid: neither codesign nor rcodesign is installed." >&2
+        echo "Unsealed, it would start and then be refused the network. See Tray/package.sh." >&2
+        exit 1
     fi
     ;;
 

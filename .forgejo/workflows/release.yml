@@ -41,8 +41,22 @@ jobs:
           git fetch -q --depth 1 origin "$GITHUB_REF"
           git checkout -q FETCH_HEAD
 
+      # rcodesign seals the Mac app bundle, which Apple's own tool only does on a
+      # Mac - see Tray/package.sh for why it must be sealed. One fixed version, and
+      # only if it is the file that version was published as.
       - name: Tools
-        run: apt-get update -qq && apt-get install -y -qq zip jq >/dev/null
+        env:
+          RCODESIGN: 0.29.0
+          RCODESIGN_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
+        run: |
+          apt-get update -qq && apt-get install -y -qq zip jq >/dev/null
+          name="apple-codesign-$RCODESIGN-x86_64-unknown-linux-musl"
+          curl -fsSL -o /tmp/rcodesign.tar.gz \
+            "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/$RCODESIGN/$name.tar.gz"
+          echo "$RCODESIGN_SHA256  /tmp/rcodesign.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/rcodesign.tar.gz -C /tmp
+          install -m 755 "/tmp/$name/rcodesign" /usr/local/bin/rcodesign
+          rcodesign --version
 
       # Says, in the first seconds of the run, whether the image push at the far end
       # of it can work - and if not, why, which the push itself does not. Never fails
